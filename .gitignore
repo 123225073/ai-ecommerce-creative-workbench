@@ -2,6 +2,17 @@ node_modules/
 dist/
 *.log
 qa-*.png
+.qa-current/
+.codex/
+storage/
+uploads/
+tmp/
+temp/
+infra/.data/
+infra/volumes/
+*.sqlite
+*.sqlite3
+*.db
 
 # Local environment and secrets
 .env

@@ -1,0 +1,14 @@
+{
+  "name": "@ai-ecommerce-workbench/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json",
+    "health": "node src/main.js --health",
+    "start": "node dist/apps/api/src/main.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
