@@ -572,6 +572,13 @@ select:focus {
   color: var(--ink-2);
 }
 
+.metric-card.is-long-value .metric-value {
+  max-width: calc(100% - 8px);
+  font-size: 24px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .metric-delta {
   margin-top: 9px;
   color: var(--muted);

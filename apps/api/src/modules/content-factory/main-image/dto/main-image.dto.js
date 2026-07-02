@@ -21,15 +21,26 @@ function validateUploadDto(body = {}) {
   return { ok: errors.length === 0, errors };
 }
 
-function validateGenerateDto(body = {}) {
+function validateGenerateDto(body = {}, options = {}) {
+  const requireMarketingFields = options.requireMarketingFields !== false;
   const errors = [];
   if (!body.tenantId) errors.push("缺少租户 ID。");
   if (!body.createdBy) errors.push("缺少创建人。");
-  if (!body.productTitle || typeof body.productTitle !== "string") errors.push("请填写商品标题。");
-  if (!Array.isArray(body.sellingPoints) || body.sellingPoints.filter(Boolean).length === 0) {
+  if (requireMarketingFields && (!body.productTitle || typeof body.productTitle !== "string")) {
+    errors.push("请填写商品标题。");
+  }
+  if (body.productTitle && typeof body.productTitle !== "string") {
+    errors.push("商品标题格式不正确。");
+  }
+  if (requireMarketingFields && (!Array.isArray(body.sellingPoints) || body.sellingPoints.filter(Boolean).length === 0)) {
     errors.push("请至少填写 1 个卖点。");
   }
-  if (!body.requirements || typeof body.requirements !== "string") errors.push("请填写设计要求。");
+  if (body.sellingPoints && !Array.isArray(body.sellingPoints)) {
+    errors.push("卖点格式不正确。");
+  }
+  if (requireMarketingFields && (!body.requirements || typeof body.requirements !== "string")) {
+    errors.push("请填写设计要求。");
+  }
   if (!Array.isArray(body.outputRatios) || body.outputRatios.length === 0) {
     errors.push("请至少选择 1 个输出尺寸。");
   }

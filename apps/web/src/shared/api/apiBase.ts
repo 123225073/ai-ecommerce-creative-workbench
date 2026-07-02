@@ -13,7 +13,7 @@ export function getApiBaseUrl() {
 }
 
 export function apiUrl(path: string) {
-  if (/^https?:\/\//i.test(path)) return path;
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
   return `${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 }
 

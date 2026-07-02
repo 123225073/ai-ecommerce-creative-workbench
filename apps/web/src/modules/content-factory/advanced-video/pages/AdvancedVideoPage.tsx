@@ -1,5 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BarChart3, CalendarDays, FileVideo, Flame, ListVideo, RefreshCw, Send, ShieldCheck, Sparkles, Target, Upload } from "lucide-react";
+import {
+  buildActiveTaskSignature,
+  clearModuleState,
+  isActiveWorkbenchTaskStatus,
+  readModuleState,
+  writeModuleState,
+} from "../../../../shared/workbench/moduleStateCache";
 import {
   createAdvancedVideoProject,
   createEpisodeScriptTask,
@@ -18,6 +25,22 @@ type ReferenceFile = {
   name: string;
 };
 
+const ADVANCED_VIDEO_CACHE_KEY = "ai-ecommerce:content-factory:advanced-video:v1";
+
+type AdvancedVideoWorkbenchCache = {
+  projectId?: string;
+  productName?: string;
+  sellingText?: string;
+  targetAudience?: string;
+  forbiddenText?: string;
+  hotspotText?: string;
+  seriesGoal?: string;
+  referenceNotes?: string;
+  referenceFiles?: ReferenceFile[];
+  selectedEpisodeId?: string;
+  message?: string;
+};
+
 function wait(milliseconds: number) {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }
@@ -32,6 +55,8 @@ function taskText(status?: string) {
 }
 
 export default function AdvancedVideoPage() {
+  const [initialCache] = useState(() => readModuleState<AdvancedVideoWorkbenchCache>(ADVANCED_VIDEO_CACHE_KEY, {}));
+  const [cacheReady, setCacheReady] = useState(!initialCache.projectId);
   const [productName, setProductName] = useState("手持毛球修剪器");
   const [sellingText, setSellingText] = useState("三档调节\n可视电量\n安全保护网");
   const [targetAudience, setTargetAudience] = useState("换季衣物护理、家居好物关注人群");
@@ -62,6 +87,7 @@ export default function AdvancedVideoPage() {
     [detail?.episodes, selectedEpisodeId],
   );
   const latestTask = detail?.tasks.length ? detail.tasks[detail.tasks.length - 1] : undefined;
+  const activeTaskSignature = useMemo(() => buildActiveTaskSignature(detail?.tasks), [detail?.tasks]);
   const signalCards = [
     {
       icon: <Target size={18} />,
@@ -88,6 +114,112 @@ export default function AdvancedVideoPage() {
       tone: "safe",
     },
   ];
+
+  useEffect(() => {
+    let cancelled = false;
+    if (initialCache.productName) setProductName(initialCache.productName);
+    if (initialCache.sellingText) setSellingText(initialCache.sellingText);
+    if (initialCache.targetAudience) setTargetAudience(initialCache.targetAudience);
+    if (initialCache.forbiddenText) setForbiddenText(initialCache.forbiddenText);
+    if (initialCache.hotspotText) setHotspotText(initialCache.hotspotText);
+    if (initialCache.seriesGoal) setSeriesGoal(initialCache.seriesGoal);
+    if (initialCache.referenceNotes) setReferenceNotes(initialCache.referenceNotes);
+    if (initialCache.referenceFiles?.length) setReferenceFiles(initialCache.referenceFiles);
+    if (initialCache.selectedEpisodeId) setSelectedEpisodeId(initialCache.selectedEpisodeId);
+    if (initialCache.message) setMessage(initialCache.message);
+
+    if (initialCache.projectId) {
+      setMessage("已恢复上次进阶视频任务，正在同步最新进度。");
+      void getAdvancedVideoProject(initialCache.projectId).then((latest) => {
+        if (cancelled) return;
+        setDetail(latest);
+        if (!initialCache.selectedEpisodeId && latest.episodes.length) setSelectedEpisodeId(latest.episodes[0].id);
+        const failedTask = latest.tasks.find((task) => task.status === "failed");
+        if (failedTask) {
+          setMessage(failedTask.errorMessage || "上次进阶视频任务失败，请调整内容后重试。");
+          return;
+        }
+        if (!latest.tasks.some((task) => isActiveWorkbenchTaskStatus(task.status))) {
+          setMessage(initialCache.message || "上次进阶视频任务已恢复。");
+        }
+        setCacheReady(true);
+      }).catch(() => {
+        if (cancelled) return;
+        clearModuleState(ADVANCED_VIDEO_CACHE_KEY);
+        setDetail(null);
+        setMessage("上次进阶视频任务已过期，请重新创建。");
+        setCacheReady(true);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCache]);
+
+  useEffect(() => {
+    const projectId = detail?.project.id;
+    if (!projectId || !activeTaskSignature) return undefined;
+    const activeProjectId = projectId;
+
+    let cancelled = false;
+    async function syncActiveProject() {
+      try {
+        const latest = await getAdvancedVideoProject(activeProjectId);
+        if (cancelled) return;
+        setDetail(latest);
+        if (!selectedEpisodeId && latest.episodes.length) setSelectedEpisodeId(latest.episodes[0].id);
+        const failedTask = latest.tasks.find((task) => task.status === "failed");
+        if (failedTask) {
+          setMessage(failedTask.errorMessage || "进阶视频任务失败，请调整内容后重试。");
+          return;
+        }
+        if (!latest.tasks.some((task) => isActiveWorkbenchTaskStatus(task.status))) {
+          setMessage(latest.episodes.length ? "进阶视频任务已完成，状态已自动恢复。" : "进阶视频任务已同步，暂未生成选题。");
+        }
+      } catch {
+        if (!cancelled) setMessage("进阶视频任务状态同步失败，请稍后重新进入页面查看。");
+      }
+    }
+
+    void syncActiveProject();
+    const timer = window.setInterval(syncActiveProject, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [detail?.project.id, activeTaskSignature, selectedEpisodeId]);
+
+  useEffect(() => {
+    if (!cacheReady) return;
+    if (!detail?.project.id && !referenceFiles.length && !productName.trim()) return;
+    writeModuleState<AdvancedVideoWorkbenchCache>(ADVANCED_VIDEO_CACHE_KEY, {
+      projectId: detail?.project.id,
+      productName,
+      sellingText,
+      targetAudience,
+      forbiddenText,
+      hotspotText,
+      seriesGoal,
+      referenceNotes,
+      referenceFiles,
+      selectedEpisodeId,
+      message,
+    });
+  }, [
+    cacheReady,
+    detail?.project.id,
+    productName,
+    sellingText,
+    targetAudience,
+    forbiddenText,
+    hotspotText,
+    seriesGoal,
+    referenceNotes,
+    referenceFiles,
+    selectedEpisodeId,
+    message,
+  ]);
 
   function buildProjectInput() {
     if (!productName.trim()) throw new Error("请先填写商品名称。");
@@ -238,6 +370,25 @@ export default function AdvancedVideoPage() {
     }
   }
 
+  function resetCurrentPage() {
+    const confirmed = window.confirm("确认重置进阶短视频当前页面吗？这会清除本页缓存和当前输入，不会删除文件中心或后端历史任务。");
+    if (!confirmed) return;
+    clearModuleState(ADVANCED_VIDEO_CACHE_KEY);
+    setCacheReady(true);
+    setProductName("手持毛球修剪器");
+    setSellingText("三档调节\n可视电量\n安全保护网");
+    setTargetAudience("换季衣物护理、家居好物关注人群");
+    setForbiddenText("100%\n永久\n最强\n官方认证");
+    setHotspotText("换季衣物护理\n家居好物\n懒人清洁");
+    setSeriesGoal("种草转化，沉淀 2 组可持续更新的短视频系列");
+    setReferenceNotes("参考视频只借鉴节奏：痛点开场、过程演示、结尾总结，不复制台词和镜头。");
+    setReferenceFiles([]);
+    setDetail(null);
+    setSelectedEpisodeId("");
+    setBusyAction("");
+    setMessage("已重置进阶短视频页面，可开始处理下一个商品。");
+  }
+
   return (
     <div className="av-page">
       <header className="av-header">
@@ -249,6 +400,10 @@ export default function AdvancedVideoPage() {
         <div className="av-status">
           <strong>{taskText(latestTask?.status)}</strong>
           <span>{message}</span>
+          <button type="button" onClick={resetCurrentPage}>
+            <RefreshCw size={15} />
+            重置本页
+          </button>
         </div>
       </header>
 

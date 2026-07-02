@@ -1,4 +1,8 @@
 import type {
+  MainImageAgentCampaignInput,
+  MainImageAgentCampaignResponse,
+  MainImageAgentStep,
+  MainImageAgentVariant,
   MainImageAspectRatio,
   MainImageFileAsset,
   MainImageGenerateInput,
@@ -9,6 +13,10 @@ import type {
 } from "@ai-ecommerce-workbench/shared";
 
 export type {
+  MainImageAgentCampaignInput,
+  MainImageAgentCampaignResponse,
+  MainImageAgentStep,
+  MainImageAgentVariant,
   MainImageAspectRatio,
   MainImageFileAsset,
   MainImageGenerateInput,

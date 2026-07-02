@@ -12,7 +12,14 @@ function extensionFromMime(mimeType) {
 
 function dataUrlToBuffer(dataUrl) {
   const [, meta = "", base64 = ""] = dataUrl.match(/^data:([^;]+);base64,(.+)$/) || [];
-  return { mimeType: meta || "image/png", buffer: Buffer.from(base64, "base64") };
+  if (!meta || !base64) {
+    throw new Error("Invalid image dataUrl.");
+  }
+  const buffer = Buffer.from(base64, "base64");
+  if (!buffer.length) {
+    throw new Error("Image dataUrl is empty.");
+  }
+  return { mimeType: meta || "image/png", buffer };
 }
 
 function findWorkspaceRoot() {

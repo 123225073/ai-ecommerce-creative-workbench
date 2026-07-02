@@ -1,11 +1,6 @@
 export type WorkbenchModuleKey =
   | "dashboard"
   | "content-factory"
-  | "data-center"
-  | "risk-alert"
-  | "customer-service"
-  | "automation-center"
-  | "asset-center"
   | "settings";
 
 export type WorkbenchStatus =
@@ -33,7 +28,7 @@ export const workbenchModules: WorkbenchModule[] = [
   {
     key: "dashboard",
     label: "首页工作台",
-    description: "今日概览、待办、风险和任务队列",
+    description: "核心内容生产概览、待办和任务队列",
     enabled: true,
   },
   {
@@ -43,39 +38,9 @@ export const workbenchModules: WorkbenchModule[] = [
     enabled: true,
   },
   {
-    key: "data-center",
-    label: "数据中心",
-    description: "Excel 导入、指标、报表和 AI 总结入口",
-    enabled: true,
-  },
-  {
-    key: "risk-alert",
-    label: "风险预警",
-    description: "差评、售后、退款和订单异常预警",
-    enabled: true,
-  },
-  {
-    key: "customer-service",
-    label: "客服助手",
-    description: "知识库、问答测试和人工接管规则",
-    enabled: true,
-  },
-  {
-    key: "automation-center",
-    label: "自动执行中心",
-    description: "草稿生成、自动填写、人工确认和执行日志",
-    enabled: true,
-  },
-  {
-    key: "asset-center",
-    label: "素材中心",
-    description: "图片、Excel、文档和视频统一文件入口",
-    enabled: true,
-  },
-  {
     key: "settings",
     label: "系统设置",
-    description: "模型网关、文件中心、任务中心和模块开关",
+    description: "模型网关、文件中心和任务中心设置",
     enabled: true,
   },
 ];

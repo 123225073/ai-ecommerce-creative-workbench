@@ -95,6 +95,26 @@ export async function updateImageTranslationRegion(projectId: string, region: Im
   return readApi<ImageTranslationRegion>(response);
 }
 
+export async function createImageTranslationRegion(projectId: string, input: Partial<ImageTranslationRegion>) {
+  const response = await fetch(apiUrl(`/api/v1/content-factory/image-translations/projects/${projectId}/regions`), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sourceText: input.sourceText,
+      translatedText: input.translatedText,
+      x: input.x,
+      y: input.y,
+      width: input.width,
+      height: input.height,
+      fontSize: input.fontSize,
+      color: input.color,
+      align: input.align,
+      enabled: input.enabled,
+    }),
+  });
+  return readApi<ImageTranslationRegion>(response);
+}
+
 export async function createTranslationTask(projectId: string) {
   const response = await fetch(apiUrl(`/api/v1/content-factory/image-translations/projects/${projectId}/translation-tasks`), {
     method: "POST",
@@ -102,8 +122,15 @@ export async function createTranslationTask(projectId: string) {
   return readApi<ImageTranslationTask>(response);
 }
 
-export async function createRenderTask(projectId: string) {
-  const response = await fetch(apiUrl(`/api/v1/content-factory/image-translations/projects/${projectId}/render-tasks`), {
+export async function createDesignAnalysisTask(projectId: string) {
+  const response = await fetch(apiUrl(`/api/v1/content-factory/image-translations/projects/${projectId}/design-analysis-tasks`), {
+    method: "POST",
+  });
+  return readApi<ImageTranslationTask>(response);
+}
+
+export async function createAiRedrawTask(projectId: string) {
+  const response = await fetch(apiUrl(`/api/v1/content-factory/image-translations/projects/${projectId}/ai-redraw-tasks`), {
     method: "POST",
   });
   return readApi<ImageTranslationTask>(response);

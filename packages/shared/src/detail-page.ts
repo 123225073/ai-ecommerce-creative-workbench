@@ -38,6 +38,8 @@ export type DetailPageTaskType =
 
 export type DetailPageExportType = "screen_images_zip";
 
+export type DetailPageTargetImageRatio = "1:1" | "3:4" | "4:5" | "9:16";
+
 export interface DetailPageParameter {
   name: string;
   value: string;
@@ -55,6 +57,7 @@ export interface DetailPageProjectInput {
   referenceFileIds: string[];
   productMaterialFileIds: string[];
   targetScreenCount: number;
+  targetImageRatio?: DetailPageTargetImageRatio;
 }
 
 export interface DetailPageProject extends TenantScopedRecord {
@@ -66,6 +69,7 @@ export interface DetailPageProject extends TenantScopedRecord {
   referenceFileIds: string[];
   productMaterialFileIds: string[];
   targetScreenCount: number;
+  targetImageRatio: DetailPageTargetImageRatio;
   status: DetailPageProjectStatus;
   createdBy: string;
   updatedBy?: string;
@@ -119,4 +123,3 @@ export interface DetailPageExport extends TenantScopedRecord {
   fileId?: string;
   status: JobStatus;
 }
-

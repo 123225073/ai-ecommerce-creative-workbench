@@ -1,3 +1,6 @@
+const { existsSync, readFileSync, writeFileSync, mkdirSync } = require("node:fs");
+const path = require("node:path");
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -6,12 +9,80 @@ function uid(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function findWorkspaceRoot() {
+  let current = __dirname;
+  for (let index = 0; index < 12; index += 1) {
+    if (existsSync(path.join(current, "pnpm-lock.yaml"))) return current;
+    const packagePath = path.join(current, "package.json");
+    if (existsSync(packagePath)) {
+      try {
+        const pkg = JSON.parse(readFileSync(packagePath, "utf8"));
+        if (pkg.name === "ai-ecommerce-creative-workbench") return current;
+      } catch {
+        // Continue walking up.
+      }
+    }
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return process.cwd();
+}
+
+function emptyStore() {
+  return {
+    projects: [],
+    screens: [],
+    tasks: [],
+    exports: [],
+    files: [],
+  };
+}
+
 class DetailPageRepository {
-  constructor() {
+  constructor(options = {}) {
+    const workspaceRoot = findWorkspaceRoot();
+    this.storePath = options.storePath || path.join(workspaceRoot, "storage", "detail-page", "detail-page-store.json");
     this.projects = new Map();
     this.screens = new Map();
     this.tasks = new Map();
     this.exports = new Map();
+    this.files = new Map();
+    this.loadStore();
+  }
+
+  loadStore() {
+    mkdirSync(path.dirname(this.storePath), { recursive: true });
+    if (!existsSync(this.storePath)) {
+      this.saveStore();
+      return;
+    }
+    try {
+      const store = JSON.parse(readFileSync(this.storePath, "utf8"));
+      this.projects = new Map((store.projects || []).map((item) => [item.id, item]));
+      this.screens = new Map((store.screens || []).map((item) => [item.id, item]));
+      this.tasks = new Map((store.tasks || []).map((item) => [item.id, item]));
+      this.exports = new Map((store.exports || []).map((item) => [item.id, item]));
+      this.files = new Map((store.files || []).map((item) => [item.fileId || item.id, item]));
+    } catch {
+      this.projects = new Map();
+      this.screens = new Map();
+      this.tasks = new Map();
+      this.exports = new Map();
+      this.files = new Map();
+      this.saveStore();
+    }
+  }
+
+  saveStore() {
+    mkdirSync(path.dirname(this.storePath), { recursive: true });
+    writeFileSync(this.storePath, JSON.stringify({
+      projects: [...this.projects.values()],
+      screens: [...this.screens.values()],
+      tasks: [...this.tasks.values()],
+      exports: [...this.exports.values()],
+      files: [...this.files.values()],
+    }, null, 2), "utf8");
   }
 
   createProject(input) {
@@ -27,6 +98,7 @@ class DetailPageRepository {
       referenceFileIds: input.referenceFileIds,
       productMaterialFileIds: input.productMaterialFileIds,
       targetScreenCount: input.targetScreenCount,
+      targetImageRatio: input.targetImageRatio || "3:4",
       status: "draft",
       createdBy: input.createdBy,
       updatedBy: input.createdBy,
@@ -34,6 +106,7 @@ class DetailPageRepository {
       updatedAt: timestamp,
     };
     this.projects.set(project.id, project);
+    this.saveStore();
     return project;
   }
 
@@ -45,6 +118,7 @@ class DetailPageRepository {
     const project = this.requireProject(projectId);
     const updated = { ...project, ...patch, updatedAt: nowIso() };
     this.projects.set(projectId, updated);
+    this.saveStore();
     return updated;
   }
 
@@ -76,6 +150,7 @@ class DetailPageRepository {
       updatedAt: timestamp,
     }));
     screens.forEach((screen) => this.screens.set(screen.id, screen));
+    this.saveStore();
     return screens;
   }
 
@@ -95,6 +170,7 @@ class DetailPageRepository {
     const screen = this.requireScreen(projectId, screenId);
     const updated = { ...screen, ...patch, updatedAt: nowIso() };
     this.screens.set(screenId, updated);
+    this.saveStore();
     return updated;
   }
 
@@ -116,6 +192,7 @@ class DetailPageRepository {
       updatedAt: timestamp,
     };
     this.tasks.set(task.id, task);
+    this.saveStore();
     return task;
   }
 
@@ -124,6 +201,7 @@ class DetailPageRepository {
     if (!task) throw new Error("详情页任务不存在。");
     const updated = { ...task, ...patch, updatedAt: nowIso() };
     this.tasks.set(taskId, updated);
+    this.saveStore();
     return updated;
   }
 
@@ -145,7 +223,51 @@ class DetailPageRepository {
       updatedAt: timestamp,
     };
     this.exports.set(row.id, row);
+    this.saveStore();
     return row;
+  }
+
+  addFile(file) {
+    this.files.set(file.fileId || file.id, file);
+    this.saveStore();
+    return file;
+  }
+
+  findFile(fileId) {
+    return this.files.get(fileId) || null;
+  }
+
+  listGeneratedImageHistory(projectId) {
+    const screens = this.listScreens(projectId);
+    const tasks = this.listTasks(projectId);
+    const screenById = new Map(screens.map((screen) => [screen.id, screen]));
+    const screenByNo = new Map(screens.map((screen) => [screen.screenNo, screen]));
+    const taskById = new Map(tasks.map((task) => [task.id, task]));
+    return [...this.files.values()]
+      .filter((file) => file?.purpose === "generated_screen")
+      .map((file) => {
+        const metadata = file.metadataJson || {};
+        const task = taskById.get(file.taskId);
+        const screen = task?.screenId ? screenById.get(task.screenId) : screenByNo.get(Number(metadata.screenNo || 0));
+        if (!screen || screen.projectId !== projectId) return null;
+        return {
+          id: file.fileId || file.id,
+          fileId: file.fileId || file.id,
+          screenId: screen.id,
+          screenNo: screen.screenNo,
+          title: file.title || screen.title,
+          prompt: metadata.prompt || "",
+          modelName: metadata.modelName || "",
+          modelConfigId: metadata.modelConfigId || "",
+          taskId: file.taskId || "",
+          isCurrent: Boolean(screen.imageFileId && screen.imageFileId === (file.fileId || file.id)),
+          previewUrl: file.previewUrl || `/api/v1/files/${file.fileId || file.id}/preview`,
+          downloadUrl: file.downloadUrl || `/api/v1/files/${file.fileId || file.id}/download`,
+          createdAt: file.createdAt,
+        };
+      })
+      .filter(Boolean)
+      .sort((left, right) => String(right.createdAt || "").localeCompare(String(left.createdAt || "")));
   }
 }
 

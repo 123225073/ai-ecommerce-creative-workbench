@@ -7,7 +7,7 @@ function ok(res, data) {
 }
 
 function fail(res, err) {
-  const status = err?.code?.includes("INVALID") ? 400 : 500;
+  const status = err?.statusCode || (err?.code?.includes("INVALID") ? 400 : 500);
   res.status(status).json({
     success: false,
     error: {
@@ -49,6 +49,14 @@ function registerMainImageRoutes(app, service) {
     }
   });
 
+  app.post(`${prefix}/agent-campaigns`, async (req, res) => {
+    try {
+      ok(res, await service.createAgentCampaign(req.body));
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
   app.get(`${prefix}/tasks/:taskId`, async (req, res) => {
     try {
       const snapshot = await service.getTaskSnapshot(req.params.taskId);
@@ -72,6 +80,22 @@ function registerMainImageRoutes(app, service) {
         page: Number(req.query.page || 1),
         pageSize: Number(req.query.pageSize || 20),
       }));
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  app.delete(`${prefix}/records/assets`, async (req, res) => {
+    try {
+      ok(res, await service.deleteGeneratedAssets(req.body || {}));
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  app.delete(`${prefix}/records/:recordId/assets/:assetId`, async (req, res) => {
+    try {
+      ok(res, await service.deleteGeneratedAsset(req.params.recordId, req.params.assetId));
     } catch (err) {
       fail(res, err);
     }

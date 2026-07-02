@@ -1,32 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
-  AlertTriangle,
-  Archive,
-  BarChart3,
   Bot,
   ClipboardList,
   Database,
   Film,
-  Headphones,
   Home,
   Image as ImageIcon,
   Languages,
   PackageCheck,
-  PlayCircle,
   Settings,
   Sparkles,
 } from "lucide-react";
 import {
   AppShell,
   AuditDrawer,
-  ConfirmActionModal,
   DataTable,
-  FilterBar,
   MetricCard,
   PageHeader,
   StatusTag,
-  TaskProgress,
 } from "../../../packages/ui/src";
 import { statusText, type WorkbenchStatus } from "../../../packages/shared/src/workbench";
 import { MainImagePage } from "./modules/content-factory/main-image";
@@ -34,7 +26,6 @@ import DetailPagePage from "./modules/content-factory/detail-page/pages/DetailPa
 import { ImageTranslationPage } from "./modules/content-factory/image-translation";
 import { BasicVideoPage } from "./modules/content-factory/basic-video";
 import { AdvancedVideoPage } from "./modules/content-factory/advanced-video";
-import CustomerServicePage from "./modules/customer-service";
 
 type RouteKey =
   | "dashboard"
@@ -44,11 +35,6 @@ type RouteKey =
   | "content-factory/image-translation"
   | "content-factory/basic-video"
   | "content-factory/advanced-video"
-  | "data-center"
-  | "risk-alert"
-  | "customer-service"
-  | "automation-center"
-  | "asset-center"
   | "settings";
 
 type TaskRow = {
@@ -58,14 +44,6 @@ type TaskRow = {
   status: WorkbenchStatus;
   owner: string;
   updatedAt: string;
-};
-
-type FileRow = {
-  name: string;
-  type: string;
-  module: string;
-  purpose: string;
-  status: WorkbenchStatus;
 };
 
 type PipelineRow = {
@@ -115,10 +93,23 @@ type WorkbenchModelSettings = {
   configs: WorkbenchModelConfig[];
   routes: WorkbenchModelRoute[];
   designPrompt: string;
+  detailPageImagePrompt: string;
+  imageMaxConcurrency: number;
   updatedAt?: string;
 };
 
 const DEFAULT_CPA_URL = "https://cpa.fengsha.online/v1";
+
+function defaultDetailPageImagePrompt() {
+  return [
+    "你是资深京东/天猫商品详情页视觉总监，任务是把商品资料、真实参考、分屏文案和设计要求，整理成一条可直接交给图片模型生成的最终提示词。",
+    "最终图片应像电商详情页中的单屏商品卖点图：干净高级、商品居中突出、留白清楚、信息层级明确，每一屏突出不同重点，例如首屏卖点、场景痛点、核心功能、参数细节、使用场景或信任背书。",
+    "产品图是商品主体依据：必须保持商品颜色、结构、材质、比例和核心细节一致；参考图只用于学习风格、光感、场景氛围、详情页质感和可信感，不复制参考图里的商品、品牌、平台标识或版式。",
+    "输出必须描述一张独立完整的电商详情页单屏素材图：一个主场景、一个清晰商品主体、商品完整可见、可有少量标题/卖点文字，不要长详情页截图、拼贴、多宫格、分栏、很多小图或明显分割线。",
+    "请明确主体、场景、构图、镜头/视角、光线、背景、材质质感、信息层级、文字限制、比例尺寸和质量要求。",
+    "禁止编造没有输入依据的参数、功效、认证、医疗效果、绝对化承诺和未授权品牌。只输出最终生图提示词正文。",
+  ].join("\n");
+}
 
 function defaultWorkbenchSettings(): WorkbenchModelSettings {
   return {
@@ -184,6 +175,22 @@ function defaultWorkbenchSettings(): WorkbenchModelSettings {
         modelConfigId: "model_cpa_chat_default",
       },
       {
+        id: "content-factory/main-image:main_image_prompt_generation:chat",
+        module: "content-factory/main-image",
+        purpose: "main_image_prompt_generation",
+        label: "AI-002 生图提示词生成",
+        modelType: "chat",
+        modelConfigId: "model_cpa_chat_default",
+      },
+      {
+        id: "content-factory/main-image:agent_campaign_planning:chat",
+        module: "content-factory/main-image",
+        purpose: "agent_campaign_planning",
+        label: "AI-002 自动方案策划",
+        modelType: "chat",
+        modelConfigId: "model_cpa_chat_default",
+      },
+      {
         id: "content-factory/main-image:main_image_generation:image",
         module: "content-factory/main-image",
         purpose: "main_image_generation",
@@ -204,6 +211,22 @@ function defaultWorkbenchSettings(): WorkbenchModelSettings {
         module: "content-factory/detail-page",
         purpose: "structure_generation",
         label: "AI-003 详情页结构/文案",
+        modelType: "chat",
+        modelConfigId: "model_cpa_chat_default",
+      },
+      {
+        id: "content-factory/detail-page:product_input_parse:chat",
+        module: "content-factory/detail-page",
+        purpose: "product_input_parse",
+        label: "AI-003 商品信息识别",
+        modelType: "chat",
+        modelConfigId: "model_cpa_chat_default",
+      },
+      {
+        id: "content-factory/detail-page:screen_image_prompt_generation:chat",
+        module: "content-factory/detail-page",
+        purpose: "screen_image_prompt_generation",
+        label: "AI-003 分屏生图提示词",
         modelType: "chat",
         modelConfigId: "model_cpa_chat_default",
       },
@@ -232,10 +255,18 @@ function defaultWorkbenchSettings(): WorkbenchModelSettings {
         modelConfigId: "model_cpa_chat_default",
       },
       {
-        id: "content-factory/image-translation:text_inpaint:image",
+        id: "content-factory/image-translation:design_reverse_prompt:chat",
         module: "content-factory/image-translation",
-        purpose: "text_inpaint",
-        label: "AI-007 原文擦除与修补",
+        purpose: "design_reverse_prompt",
+        label: "AI-007 图片设计反推",
+        modelType: "chat",
+        modelConfigId: "model_cpa_chat_default",
+      },
+      {
+        id: "content-factory/image-translation:generative_translate_render:image",
+        module: "content-factory/image-translation",
+        purpose: "generative_translate_render",
+        label: "AI-007 高保真翻译重绘",
         modelType: "image",
         modelConfigId: "model_cpa_image_default",
       },
@@ -305,10 +336,15 @@ function defaultWorkbenchSettings(): WorkbenchModelSettings {
       },
     ],
     designPrompt: [
-      "你是资深电商主图设计策划，请把用户的设计要求改写成图片模型容易理解的主图生成指令。",
-      "要求：商品主体真实可信、结构不变；画面干净高级；卖点文字短、醒目、不过度夸张；避免未授权品牌、平台标识和虚假功效。",
-      "输出时同时兼顾 1:1 与 3:4 两种主图构图，保留足够留白，适合京东、天猫等主流电商审美。",
+      "你是电商产品图提示词生成专家，请把用户上传的产品图片、文字需求、平台/场景和候选方向整理成可直接用于 gpt-image-2 的最终中文生图提示词。",
+      "只输出最终生图提示词正文，不要 Markdown，不要 JSON，不要解释，不要输出系统分析过程。",
+      "最终提示词必须包含产品主体、画面目标、背景环境、构图方式、光线效果、画面风格、细节要求和负面限制。",
+      "必须强调保持产品主体外观、颜色、材质、比例、结构和关键细节与参考图一致。",
+      "不得编造产品功能、部件、用途、认证标识、销量、价格或夸大效果。",
+      "当用户要求较简单时，可以补充合适背景、构图、灯光、质感、景深和氛围，但不得改变产品本身。",
     ].join("\n"),
+    detailPageImagePrompt: defaultDetailPageImagePrompt(),
+    imageMaxConcurrency: 3,
   };
 }
 
@@ -407,39 +443,9 @@ const navItems: NavItem[] = [
     ],
   },
   {
-    key: "data-center",
-    label: "数据增长",
-    description: "Excel、报表和经营总结",
-    icon: <BarChart3 />,
-  },
-  {
-    key: "risk-alert",
-    label: "风险预警",
-    description: "差评、售后和退款异常",
-    icon: <AlertTriangle />,
-  },
-  {
-    key: "customer-service",
-    label: "客服知识",
-    description: "知识库、问答和人工接管",
-    icon: <Headphones />,
-  },
-  {
-    key: "automation-center",
-    label: "自动执行",
-    description: "草稿、填写、确认和日志",
-    icon: <PlayCircle />,
-  },
-  {
-    key: "asset-center",
-    label: "素材中心",
-    description: "图片、文档、视频统一入库",
-    icon: <Archive />,
-  },
-  {
     key: "settings",
     label: "系统设置",
-    description: "模型、文件、任务和模块开关",
+    description: "模型、文件和任务",
     icon: <Settings />,
   },
 ];
@@ -455,43 +461,19 @@ const taskRows: TaskRow[] = [
   },
   {
     id: "JOB-2398",
-    module: "数据增长",
-    name: "日销售 Excel 清洗",
+    module: "AI-003 详情页",
+    name: "五屏详情页结构生成",
     status: "succeeded",
-    owner: "运营",
+    owner: "设计运营",
     updatedAt: "09:42",
   },
   {
     id: "JOB-2391",
-    module: "自动执行",
-    name: "发布草稿待确认",
+    module: "AI-007 图片翻译",
+    name: "跨境图 OCR 与译文回填",
     status: "reviewing",
-    owner: "店铺负责人",
+    owner: "跨境运营",
     updatedAt: "昨天",
-  },
-];
-
-const fileRows: FileRow[] = [
-  {
-    name: "纯米电器-商品图组.zip",
-    type: "图片素材",
-    module: "AI-002 主图设计",
-    purpose: "商品原图和抠图结果",
-    status: "succeeded",
-  },
-  {
-    name: "5月售后明细.xlsx",
-    type: "Excel",
-    module: "数据增长",
-    purpose: "报表导入",
-    status: "running",
-  },
-  {
-    name: "客服FAQ-基础版.docx",
-    type: "文档",
-    module: "客服知识",
-    purpose: "知识库入库",
-    status: "pending",
   },
 ];
 
@@ -533,7 +515,6 @@ const pipelineRows: PipelineRow[] = [
 function App() {
   const [activeKey, setActiveKey] = useState<RouteKey>(() => getHashKey());
   const [auditOpen, setAuditOpen] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [settings, setSettings] = useState<WorkbenchModelSettings>(defaultWorkbenchSettings);
   const [settingsStatus, setSettingsStatus] = useState<{ type: "ok" | "warn" | "error"; text: string } | null>(null);
 
@@ -596,7 +577,6 @@ function App() {
     <AppShell activeKey={activeKey} navItems={shellNavItems} onNavigate={navigate} topStatus={<TopStatus settings={settings} />}>
       {renderPage(activeKey, {
         openAudit: () => setAuditOpen(true),
-        openConfirm: () => setConfirmOpen(true),
         openSettings: () => navigate("settings"),
         settings,
         setSettings,
@@ -612,24 +592,15 @@ function App() {
             <span>素材已进入文件中心，任务进入队列生成双尺寸主图。</span>
           </li>
           <li>
-            <strong>09:42 数据增长完成导入</strong>
-            <span>Excel 文件完成清洗，等待经营报表生成。</span>
+            <strong>09:42 AI-003 详情页结构完成</strong>
+            <span>商品资料已拆成 5 个分屏，等待生成详情页图片。</span>
           </li>
           <li>
-            <strong>昨天 自动执行待确认</strong>
-            <span>只有发布、投放、自动回复等外部动作需要人工确认。</span>
+            <strong>昨天 AI-007 图片翻译待复核</strong>
+            <span>OCR 和译文已完成，建议人工确认价格、参数和品牌名。</span>
           </li>
         </ul>
       </AuditDrawer>
-
-      <ConfirmActionModal
-        open={confirmOpen}
-        title="发布前确认"
-        impact="这个确认只用于自动执行中心，不用于普通图片、文案和视频素材生成。确认后仍然不会无人值守发布。"
-        confirmText="确认进入队列"
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => setConfirmOpen(false)}
-      />
     </AppShell>
   );
 }
@@ -661,7 +632,6 @@ function renderPage(
   key: RouteKey,
   actions: {
     openAudit: () => void;
-    openConfirm: () => void;
     openSettings: () => void;
     settings: WorkbenchModelSettings;
     setSettings: (settings: WorkbenchModelSettings) => void;
@@ -672,6 +642,8 @@ function renderPage(
 ) {
   const mainImageModel = routeConfig(actions.settings, "content-factory/main-image", "main_image_generation", "image").config;
   const mainImagePromptModel = routeConfig(actions.settings, "content-factory/main-image", "prompt_optimize", "chat").config;
+  const mainImagePromptGenerationModel = routeConfig(actions.settings, "content-factory/main-image", "main_image_prompt_generation", "chat").config;
+  const mainImagePlannerModel = routeConfig(actions.settings, "content-factory/main-image", "agent_campaign_planning", "chat").config;
   switch (key) {
     case "content-factory/main-image":
       return (
@@ -681,6 +653,8 @@ function renderPage(
           imageModelConfigId={mainImageModel?.id}
           designPrompt={actions.settings.designPrompt}
           promptModelConfigId={mainImagePromptModel?.id}
+          imagePromptModelConfigId={mainImagePromptGenerationModel?.id}
+          plannerModelConfigId={mainImagePlannerModel?.id}
         />
       );
     case "content-factory/detail-page":
@@ -693,16 +667,6 @@ function renderPage(
       return <AdvancedVideoPage />;
     case "content-factory":
       return <ContentFactoryPage />;
-    case "data-center":
-      return <DataCenterPage openAudit={actions.openAudit} />;
-    case "risk-alert":
-      return <RiskAlertPage openAudit={actions.openAudit} />;
-    case "customer-service":
-      return <CustomerServicePage />;
-    case "automation-center":
-      return <AutomationCenterPage openAudit={actions.openAudit} openConfirm={actions.openConfirm} />;
-    case "asset-center":
-      return <AssetCenterPage />;
     case "settings":
       return (
         <SettingsPage
@@ -729,7 +693,7 @@ function DashboardPage({ openAudit }: { openAudit: () => void }) {
             AI 电商内容指挥台
           </div>
           <h1>从商品素材到主图、详情页和短视频，统一排队生产</h1>
-          <p>围绕电商运营的真实工作流组织页面：素材先入库，模型统一走网关，生成结果可预览、可追踪，发布和自动回复再人工确认。</p>
+          <p>围绕电商内容生产的真实工作流组织页面：素材先入库，模型统一走网关，生成结果可预览、可追踪，人工稳定模式和 AI 自动模式并行。</p>
           <div className="commerce-hero-actions">
             <button className="button button-primary" type="button" onClick={() => { window.location.hash = "content-factory/main-image"; }}>进入主图工位</button>
             <button className="button button-secondary" onClick={openAudit} type="button">执行日志</button>
@@ -781,10 +745,10 @@ function DashboardPage({ openAudit }: { openAudit: () => void }) {
       </section>
 
       <section className="metric-grid">
-        <MetricCard delta="较昨日 +8.4%" label="今日销售额" tone="info" value="¥128,430" />
         <MetricCard delta="主图 2 个任务正在生成" label="内容任务" tone="good" value="17" />
-        <MetricCard delta="高风险 1 个" label="风险预警" tone="warning" value="9" />
+        <MetricCard delta="AI 自动模式新增" label="候选方案" tone="info" value="8" />
         <MetricCard delta="本周新增 42 个" label="素材入库" tone="neutral" value="236" />
+        <MetricCard delta="五个核心模块" label="创作工位" tone="good" value="5" />
       </section>
 
       <section className="commerce-command">
@@ -793,7 +757,7 @@ function DashboardPage({ openAudit }: { openAudit: () => void }) {
             <p>AI COMMERCE LINE</p>
             <h2>创作生产线</h2>
           </div>
-          <span>素材生成不审核，发布和自动回复才人工确认</span>
+          <span>先批量出候选，再由人挑图和微调</span>
         </div>
         <div className="pipeline-grid">
           {pipelineRows.map((item) => (
@@ -812,7 +776,7 @@ function DashboardPage({ openAudit }: { openAudit: () => void }) {
 
       <section className="two-column">
         <div className="content-stack">
-          <SectionTitle title="最近任务" description="生成类任务只展示进度；发布、投放、自动回复才需要人工确认。" />
+          <SectionTitle title="最近任务" description="只保留主图、详情页、图片翻译、短视频基础、短视频进阶五条内容生产线。" />
           <TaskTable />
         </div>
         <ModuleEntryGrid />
@@ -842,97 +806,6 @@ function ContentFactoryPage() {
   );
 }
 
-function DataCenterPage({ openAudit }: { openAudit: () => void }) {
-  return (
-    <div className="content-stack">
-      <PageHeader
-        eyebrow="数据增长"
-        title="数据增长"
-        description="第一版适合从 Excel 导入数据，生成指标、报表和经营总结。"
-        actions={<button className="button button-secondary" onClick={openAudit} type="button">执行日志</button>}
-      />
-      <FilterBar>
-        <input aria-label="关键词" placeholder="搜索报表或文件" />
-        <select aria-label="数据类型">
-          <option>全部类型</option>
-          <option>销售</option>
-          <option>售后</option>
-          <option>客服</option>
-        </select>
-        <button className="button button-primary" type="button">查询</button>
-      </FilterBar>
-      <TaskTable />
-    </div>
-  );
-}
-
-function RiskAlertPage({ openAudit }: { openAudit: () => void }) {
-  return (
-    <div className="content-stack">
-      <PageHeader
-        eyebrow="风险预警"
-        title="风险预警"
-        description="差评、售后、退款和库存异常统一查看，不自动修改平台数据。"
-        actions={<button className="button button-secondary" onClick={openAudit} type="button">执行日志</button>}
-      />
-      <section className="metric-grid">
-        <MetricCard label="严重风险" value="1" tone="warning" />
-        <MetricCard label="处理中" value="5" tone="info" />
-        <MetricCard label="今日关闭" value="8" tone="good" />
-        <MetricCard label="待复核" value="3" tone="neutral" />
-      </section>
-      <TaskTable />
-    </div>
-  );
-}
-
-function AutomationCenterPage({ openAudit, openConfirm }: { openAudit: () => void; openConfirm: () => void }) {
-  return (
-    <div className="content-stack">
-      <PageHeader
-        eyebrow="自动执行"
-        title="自动执行"
-        description="草稿、自动填写、人工确认和执行日志集中在这里。只有外部发布、投放、回复需要确认。"
-        actions={
-          <div className="button-row">
-            <button className="button button-primary" onClick={openConfirm} type="button">创建草稿任务</button>
-            <button className="button button-secondary" onClick={openAudit} type="button">执行日志</button>
-          </div>
-        }
-      />
-      <section className="three-column">
-        <TaskProgress label="草稿生成" progress={100} status="succeeded" />
-        <TaskProgress label="平台自动填写" progress={45} status="running" />
-        <TaskProgress label="人工发布确认" progress={0} status="reviewing" />
-      </section>
-      <TaskTable />
-    </div>
-  );
-}
-
-function AssetCenterPage() {
-  return (
-    <div className="content-stack">
-      <PageHeader
-        eyebrow="素材中心"
-        title="素材中心"
-        description="图片、Excel、文档和视频统一入库，业务模块只引用文件记录。"
-        actions={<button className="button button-primary" type="button">上传文件</button>}
-      />
-      <DataTable
-        columns={[
-          { key: "name", label: "文件名" },
-          { key: "type", label: "类型" },
-          { key: "module", label: "来源模块" },
-          { key: "purpose", label: "用途" },
-          { key: "status", label: "状态", render: (value) => <StatusTag status={value as WorkbenchStatus}>{statusText[value as WorkbenchStatus]}</StatusTag> },
-        ]}
-        rows={fileRows}
-      />
-    </div>
-  );
-}
-
 function SettingsPage({
   openAudit,
   settings,
@@ -948,7 +821,7 @@ function SettingsPage({
   onSave: (settings: WorkbenchModelSettings) => Promise<void>;
   onTestConfig: (config: WorkbenchModelConfig) => Promise<void>;
 }) {
-  const [promptEditorOpen, setPromptEditorOpen] = useState(false);
+  const [promptEditor, setPromptEditor] = useState<"mainImage" | "detailPage" | null>(null);
   const patchSettings = (patch: Partial<WorkbenchModelSettings>) => {
     onSettingsChange({ ...settings, ...patch, updatedAt: new Date().toISOString() });
   };
@@ -956,6 +829,9 @@ function SettingsPage({
   const mainImageModel = routeConfig(settings, "content-factory/main-image", "main_image_generation", "image").config;
   const mainImageMultiviewModel = routeConfig(settings, "content-factory/main-image", "main_image_multiview_reference", "image").config;
   const promptModel = routeConfig(settings, "content-factory/main-image", "prompt_optimize", "chat").config;
+  const imagePromptModel = routeConfig(settings, "content-factory/main-image", "main_image_prompt_generation", "chat").config;
+  const detailPromptModel = routeConfig(settings, "content-factory/detail-page", "screen_image_prompt_generation", "chat").config;
+  const detailImageModel = routeConfig(settings, "content-factory/detail-page", "screen_image_generation", "image").config;
 
   function patchConfig(id: string, patch: Partial<WorkbenchModelConfig>) {
     patchSettings({
@@ -993,9 +869,35 @@ function SettingsPage({
       )}
       <section className="metric-grid">
         <MetricCard label="已启用模型" value={`${enabledCount}/${settings.configs.length}`} tone="good" />
-        <MetricCard label="AI-002 主图生成" value={mainImageModel?.modelName || "未选择"} tone="info" />
-        <MetricCard label="AI-002 融合参考" value={mainImageMultiviewModel?.modelName || "未选择"} tone="info" />
-        <MetricCard label="AI-002 提示词优化" value={promptModel?.modelName || "未选择"} tone="neutral" />
+        <MetricCard label="AI-002 主图生成" value={mainImageModel?.id || "未选择配置"} tone="info" />
+        <MetricCard label="AI-002 融合参考" value={mainImageMultiviewModel?.id || "未选择配置"} tone="info" />
+        <MetricCard label="AI-002 生图提示词" value={imagePromptModel?.id || "未选择配置"} tone="neutral" />
+        <MetricCard label="AI-002 提示词优化" value={promptModel?.id || "未选择配置"} tone="neutral" />
+        <MetricCard label="AI-003 提示词生成" value={detailPromptModel?.id || "未选择配置"} tone="neutral" />
+        <MetricCard label="AI-003 分屏生图" value={detailImageModel?.id || "未选择配置"} tone="info" />
+      </section>
+
+      <section className="settings-section-card">
+        <div className="settings-section-head">
+          <div>
+            <p>图片生成并发</p>
+            <h2>全局最高并发数</h2>
+          </div>
+          <span className="settings-soft-pill">AI-002 / AI-003 / AI-007 共用</span>
+        </div>
+        <label className="settings-route-row">
+          <span>
+            <strong>同时调用图片模型数量</strong>
+            <em>建议 2 到 3；过高容易触发模型限流或费用峰值。</em>
+          </span>
+          <input
+            type="number"
+            min={1}
+            max={8}
+            value={settings.imageMaxConcurrency || 3}
+            onChange={(event) => patchSettings({ imageMaxConcurrency: Math.max(1, Math.min(8, Number(event.target.value) || 1)) })}
+          />
+        </label>
       </section>
 
       <section className="settings-section-card">
@@ -1043,7 +945,7 @@ function SettingsPage({
                   <option value="">不指定</option>
                   {options.map((config) => (
                     <option key={config.id} value={config.id} disabled={!config.enabled}>
-                      {config.name} / {config.modelName || "未填写模型"}{config.enabled ? "" : "（已关闭）"}
+                      {config.id} / {config.name} / {config.modelName || "未填写模型"}{config.enabled ? "" : "（已关闭）"}
                     </option>
                   ))}
                 </select>
@@ -1057,10 +959,10 @@ function SettingsPage({
         <div className="settings-prompt-head">
           <div>
             <p>AI-002 主图设计</p>
-            <h2>系统提示词</h2>
+            <h2>系统提示词（最终生图提示词生成规则）</h2>
           </div>
           <div className="settings-prompt-actions">
-            <button className="button button-secondary" type="button" onClick={() => setPromptEditorOpen(true)}>放大编辑</button>
+            <button className="button button-secondary" type="button" onClick={() => setPromptEditor("mainImage")}>放大编辑</button>
             <span>{settings.updatedAt ? "已保存" : "默认配置"}</span>
           </div>
         </div>
@@ -1070,14 +972,38 @@ function SettingsPage({
           rows={8}
           aria-label="AI-002 主图设计系统提示词"
         />
-        <p className="settings-hint">这里是 AI-002 最终生图的系统提示词，会和页面里的商品标题、卖点、价格、风格、设计要求、素材规则一起拼接后提交；AI 优化设计要求使用独立的优化提示词。</p>
+        <p className="settings-hint">这里是 AI-002 后台系统提示词：语言模型会先按这段规则，把产品图和用户需求整理成“最终生图提示词”，再把最终提示词交给图片模型；查看提示词时只显示最终生图提示词正文。</p>
       </section>
 
-      {promptEditorOpen ? (
+      <section className="settings-prompt-card">
+        <div className="settings-prompt-head">
+          <div>
+            <p>AI-003 详情页分屏</p>
+            <h2>系统提示词（最终生图提示词生成规则）</h2>
+          </div>
+          <div className="settings-prompt-actions">
+            <button className="button button-secondary" type="button" onClick={() => setPromptEditor("detailPage")}>放大编辑</button>
+            <span>{settings.updatedAt ? "已保存" : "默认配置"}</span>
+          </div>
+        </div>
+        <textarea
+          value={settings.detailPageImagePrompt}
+          onChange={(event) => patchSettings({ detailPageImagePrompt: event.target.value })}
+          rows={9}
+          aria-label="AI-003 详情页系统提示词"
+        />
+        <p className="settings-hint">这里是 AI-003 的后台系统提示词：语言模型会先按这段规则生成“最终生图提示词”，再把最终提示词交给图片模型；默认偏京东/天猫详情页单屏商品卖点图风格。</p>
+      </section>
+
+      {promptEditor ? (
         <SettingsPromptEditor
-          value={settings.designPrompt}
-          onChange={(value) => patchSettings({ designPrompt: value })}
-          onClose={() => setPromptEditorOpen(false)}
+          eyebrow={promptEditor === "mainImage" ? "AI-002 主图设计" : "AI-003 详情页分屏"}
+          hint={promptEditor === "mainImage"
+            ? "这是 AI-002 最终生图提示词生成规则，不会直接展示给图片模型；后台会先用它生成最终提示词正文。"
+            : "这是 AI-003 后台系统提示词，会决定最终生图提示词质量；保存后新生成的详情页分屏图会按它执行。"}
+          value={promptEditor === "mainImage" ? settings.designPrompt : settings.detailPageImagePrompt}
+          onChange={(value) => patchSettings(promptEditor === "mainImage" ? { designPrompt: value } : { detailPageImagePrompt: value })}
+          onClose={() => setPromptEditor(null)}
         />
       ) : null}
 
@@ -1106,6 +1032,7 @@ function ModelConfigCard({
       <div className="settings-model-icon">{icon}</div>
       <div className="settings-model-copy">
         <strong>{config.name}</strong>
+        <code>{config.id}</code>
         <span>{config.description || "CPA 模型配置"}</span>
       </div>
       <label>
@@ -1156,10 +1083,14 @@ function ModelConfigCard({
 }
 
 function SettingsPromptEditor({
+  eyebrow,
+  hint,
   value,
   onChange,
   onClose,
 }: {
+  eyebrow: string;
+  hint: string;
   value: string;
   onChange: (value: string) => void;
   onClose: () => void;
@@ -1169,7 +1100,7 @@ function SettingsPromptEditor({
       <section className="settings-prompt-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-prompt-dialog-title">
         <div className="settings-prompt-dialog-head">
           <div>
-            <span>AI-002 主图设计</span>
+            <span>{eyebrow}</span>
             <h2 id="settings-prompt-dialog-title">放大编辑系统提示词</h2>
           </div>
           <button type="button" onClick={onClose}>关闭</button>
@@ -1178,25 +1109,12 @@ function SettingsPromptEditor({
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
           rows={18}
-          aria-label="放大编辑 AI-002 主图设计系统提示词"
+          aria-label={`放大编辑 ${eyebrow} 系统提示词`}
         />
-        <p>这是最终生图提示词的系统规则部分，不是 AI 优化设计要求的默认提示词。</p>
+        <p>{hint}</p>
         <div className="settings-prompt-dialog-actions">
           <button className="button button-primary" type="button" onClick={onClose}>完成</button>
         </div>
-      </section>
-    </div>
-  );
-}
-
-function PlaceholderModule({ title, icon }: { title: string; icon: ReactNode }) {
-  return (
-    <div className="content-stack">
-      <PageHeader eyebrow="内容创作" title={title} description="这个模块会保持独立页面和独立任务流，不会和主图生成混在一起。" />
-      <section className="placeholder-module">
-        <span>{icon}</span>
-        <strong>模块入口已预留</strong>
-        <p>后续开发会按独立模块接入文件中心、模型网关和任务中心。</p>
       </section>
     </div>
   );

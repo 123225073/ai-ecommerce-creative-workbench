@@ -96,6 +96,32 @@ class ImageTranslationRepository {
     return [...this.regions.values()].filter((region) => region.projectId === projectId);
   }
 
+  createRegion(projectId, row) {
+    const timestamp = nowIso();
+    const region = {
+      id: uid("it_region"),
+      tenantId: row.tenantId,
+      projectId,
+      sourceText: row.sourceText || "",
+      translatedText: row.translatedText || "",
+      confidence: row.confidence ?? 1,
+      x: row.x ?? 10,
+      y: row.y ?? 8,
+      width: row.width ?? 38,
+      height: row.height ?? 18,
+      fontSize: row.fontSize ?? 42,
+      color: row.color || "#fff7d6",
+      align: row.align || "center",
+      enabled: row.enabled !== false,
+      reviewStatus: row.reviewStatus || "needs_check",
+      riskNotes: row.riskNotes || [],
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    this.regions.set(region.id, region);
+    return region;
+  }
+
   requireRegion(projectId, regionId) {
     const region = this.regions.get(regionId);
     if (!region || region.projectId !== projectId) throw new Error("图片翻译文字区域不存在。");
@@ -122,6 +148,7 @@ class ImageTranslationRepository {
       inputSummary: input.inputSummary || "",
       outputSummary: "",
       errorMessage: "",
+      metadata: input.metadata || {},
       createdAt: timestamp,
       updatedAt: timestamp,
     };

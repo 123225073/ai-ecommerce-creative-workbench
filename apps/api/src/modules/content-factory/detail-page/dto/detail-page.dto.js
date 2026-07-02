@@ -18,6 +18,15 @@ const SCREEN_ROLES = [
   "cta",
 ];
 
+const DETAIL_PAGE_IMAGE_RATIOS = ["1:1", "3:4", "4:5", "9:16"];
+
+const DETAIL_PAGE_IMAGE_SIZES = {
+  "1:1": { width: 1200, height: 1200, label: "1:1 正方形" },
+  "3:4": { width: 1200, height: 1600, label: "3:4 竖版" },
+  "4:5": { width: 1200, height: 1500, label: "4:5 商品图" },
+  "9:16": { width: 1080, height: 1920, label: "9:16 竖屏" },
+};
+
 const ABSOLUTE_CLAIM_PATTERNS = [
   /100%\s*(有效|解决|治愈|去除)/i,
   /永久(有效|解决|质保|去除)/i,
@@ -29,6 +38,16 @@ function clampScreenCount(value) {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return 5;
   return Math.min(5, Math.max(3, Math.round(parsed)));
+}
+
+function normalizeTargetImageRatio(value) {
+  const ratio = String(value || "3:4").trim();
+  return DETAIL_PAGE_IMAGE_RATIOS.includes(ratio) ? ratio : "3:4";
+}
+
+function imageSizeForRatio(value) {
+  const ratio = normalizeTargetImageRatio(value);
+  return DETAIL_PAGE_IMAGE_SIZES[ratio] || DETAIL_PAGE_IMAGE_SIZES["3:4"];
 }
 
 function normalizeStringList(value) {
@@ -76,6 +95,7 @@ function validateProjectInput(input = {}) {
     referenceFileIds,
     productMaterialFileIds,
     targetScreenCount: clampScreenCount(input.targetScreenCount),
+    targetImageRatio: normalizeTargetImageRatio(input.targetImageRatio),
   };
 }
 
@@ -107,7 +127,11 @@ module.exports = {
   DETAIL_PAGE_MODULE,
   DETAIL_PAGE_TASK_TYPES,
   SCREEN_ROLES,
+  DETAIL_PAGE_IMAGE_RATIOS,
+  DETAIL_PAGE_IMAGE_SIZES,
   clampScreenCount,
+  normalizeTargetImageRatio,
+  imageSizeForRatio,
   normalizeStringList,
   normalizeParameters,
   validateProjectInput,

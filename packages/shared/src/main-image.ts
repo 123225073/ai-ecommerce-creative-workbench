@@ -27,6 +27,7 @@ export interface MainImageFileAsset {
   previewUrl?: string;
   downloadUrl?: string;
   localPreviewUrl?: string;
+  cachedPreviewDataUrl?: string;
   localFile?: unknown;
   sourceProductFileId?: string;
 }
@@ -44,7 +45,52 @@ export interface MainImageGenerateInput {
   productFileIds: string[];
   cutoutFileIds?: string[];
   modelConfigId?: string;
+  promptModelConfigId?: string;
   systemPrompt?: string;
+  generationMode?: "manual" | "agent_variant";
+}
+
+export type MainImageAgentStepStatus = "queued" | "running" | "done" | "blocked";
+
+export interface MainImageAgentStep {
+  id: string;
+  agent: string;
+  status: MainImageAgentStepStatus;
+  summary: string;
+  evidence: string[];
+}
+
+export interface MainImageAgentVariant {
+  id: string;
+  name: string;
+  angle: string;
+  requirements: string;
+  outputRatios: MainImageAspectRatio[];
+  score: number;
+  recommendation: string;
+  qualityChecks: string[];
+  taskId?: string;
+  recordId?: string | null;
+  status?: JobStatus;
+}
+
+export interface MainImageAgentCampaignInput extends Omit<MainImageGenerateInput, "productTitle" | "sellingPoints" | "requirements"> {
+  productTitle?: string;
+  sellingPoints?: string[];
+  requirements?: string;
+  brief?: string;
+  targetPlatform?: string;
+  variantCount?: number;
+  plannerModelConfigId?: string;
+}
+
+export interface MainImageAgentCampaignResponse {
+  campaignId: string;
+  productSummary: string;
+  constraints: string[];
+  steps: MainImageAgentStep[];
+  variants: MainImageAgentVariant[];
+  tasks: MainImageTaskSnapshot[];
 }
 
 export interface MainImageGeneratedAsset {

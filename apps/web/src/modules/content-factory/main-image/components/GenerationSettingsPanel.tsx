@@ -99,12 +99,14 @@ export function GenerationSettingsPanel({
           <em className="mi-field-help">这是最终生图提示词的一部分，会和商品标题、卖点、价格、风格、素材规则、合规约束一起拼成完整提示词。</em>
           <span className="mi-textarea-wrap">
             <textarea disabled={disabled} rows={5} value={form.requirements} onChange={(event) => patch({ requirements: event.target.value })} placeholder="描述背景、构图、文字重点和平台风格。" />
-            <button type="button" className="mi-expand-inline-button" onClick={onExpandRequirements}>
-              放大编辑
-            </button>
-            <button type="button" className="mi-ai-inline-button" disabled={requirementsOptimizing || !form.requirements.trim()} onClick={onOptimizeRequirements}>
-              {requirementsOptimizing ? "优化中" : "AI 优化"}
-            </button>
+            <span className="mi-textarea-actions">
+              <button type="button" className="mi-expand-inline-button" onClick={onExpandRequirements}>
+                放大编辑
+              </button>
+              <button type="button" className="mi-ai-inline-button" disabled={requirementsOptimizing || !form.requirements.trim()} onClick={onOptimizeRequirements}>
+                {requirementsOptimizing ? "优化中" : "AI 优化"}
+              </button>
+            </span>
           </span>
         </label>
       </div>

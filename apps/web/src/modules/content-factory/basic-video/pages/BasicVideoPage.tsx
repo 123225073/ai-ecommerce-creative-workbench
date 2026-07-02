@@ -18,6 +18,13 @@ import {
 import { apiAssetUrl } from "../../../../shared/api/apiBase";
 import { ImageLightbox, type ImageLightboxItem } from "../../../../shared/components/ImageLightbox";
 import {
+  buildActiveTaskSignature,
+  clearModuleState,
+  isActiveWorkbenchTaskStatus,
+  readModuleState,
+  writeModuleState,
+} from "../../../../shared/workbench/moduleStateCache";
+import {
   createBasicVideoCoverTask,
   createBasicVideoCompositionTask,
   createBasicVideoGenerationTask,
@@ -38,6 +45,22 @@ type SourceFile = {
   name: string;
   previewUrl?: string;
   kind: "image" | "video" | "audio" | "file";
+};
+
+const BASIC_VIDEO_CACHE_KEY = "ai-ecommerce:content-factory:basic-video:v1";
+
+type BasicVideoWorkbenchCache = {
+  projectId?: string;
+  productName?: string;
+  sellingText?: string;
+  designRequirement?: string;
+  targetRatio?: "1:1" | "3:4" | "9:16" | "16:9";
+  targetDurationSeconds?: number;
+  videoType?: "product_showcase" | "explainer" | "scenario" | "talking_head";
+  targetPlatform?: string;
+  sourceFiles?: SourceFile[];
+  selectedShotId?: string;
+  message?: string;
 };
 
 function wait(milliseconds: number) {
@@ -61,6 +84,8 @@ function fileKind(file: File): SourceFile["kind"] {
 }
 
 export default function BasicVideoPage() {
+  const [initialCache] = useState(() => readModuleState<BasicVideoWorkbenchCache>(BASIC_VIDEO_CACHE_KEY, {}));
+  const [cacheReady, setCacheReady] = useState(!initialCache.projectId);
   const [productName, setProductName] = useState("手持毛球修剪器");
   const [sellingText, setSellingText] = useState("三档调节\n可视电量\n安全保护网");
   const [designRequirement, setDesignRequirement] = useState("15 秒竖版商品展示，先展示痛点，再展示卖点和真实使用场景。");
@@ -88,6 +113,7 @@ export default function BasicVideoPage() {
     () => [...(detail?.tasks || [])].reverse().find((task) => task.type === "video_generation" && (task.modelTaskId || task.status === "running")),
     [detail?.tasks],
   );
+  const activeTaskSignature = useMemo(() => buildActiveTaskSignature(detail?.tasks), [detail?.tasks]);
   const orderedAssets = useMemo(() => [...(detail?.assets || [])].reverse(), [detail?.assets]);
   const coverAsset = orderedAssets.find((asset) => asset.purpose === "basic_video_cover");
   const voiceoverAsset = orderedAssets.find((asset) => asset.purpose === "basic_video_voiceover");
@@ -126,6 +152,121 @@ export default function BasicVideoPage() {
       tone: "safe",
     },
   ];
+
+  useEffect(() => {
+    let cancelled = false;
+    if (initialCache.productName) setProductName(initialCache.productName);
+    if (initialCache.sellingText) setSellingText(initialCache.sellingText);
+    if (initialCache.designRequirement) setDesignRequirement(initialCache.designRequirement);
+    if (initialCache.targetRatio) setTargetRatio(initialCache.targetRatio);
+    if (initialCache.targetDurationSeconds) setTargetDurationSeconds(initialCache.targetDurationSeconds);
+    if (initialCache.videoType) setVideoType(initialCache.videoType);
+    if (initialCache.targetPlatform) setTargetPlatform(initialCache.targetPlatform);
+    if (initialCache.sourceFiles?.length) setSourceFiles(initialCache.sourceFiles);
+    if (initialCache.selectedShotId) setSelectedShotId(initialCache.selectedShotId);
+    if (initialCache.message) setMessage(initialCache.message);
+
+    if (initialCache.projectId) {
+      setMessage("已恢复上次基础视频任务，正在同步最新进度。");
+      void getBasicVideoProject(initialCache.projectId).then((latest) => {
+        if (cancelled) return;
+        setDetail(latest);
+        if (!initialCache.selectedShotId && latest.shots.length) setSelectedShotId(latest.shots[0].id);
+        const failedTask = latest.tasks.find((task) => task.status === "failed");
+        if (failedTask) {
+          setMessage(failedTask.errorMessage || "上次基础视频任务失败，请调整素材后重试。");
+          return;
+        }
+        if (!latest.tasks.some((task) => isActiveWorkbenchTaskStatus(task.status))) {
+          setMessage(initialCache.message || "上次基础视频任务已恢复。");
+        }
+        setCacheReady(true);
+      }).catch(() => {
+        if (cancelled) return;
+        clearModuleState(BASIC_VIDEO_CACHE_KEY);
+        setDetail(null);
+        setMessage("上次基础视频任务已过期，请重新创建。");
+        setCacheReady(true);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCache]);
+
+  useEffect(() => {
+    const projectId = detail?.project.id;
+    if (!projectId || !activeTaskSignature) return undefined;
+    const activeProjectId = projectId;
+
+    let cancelled = false;
+    async function syncActiveProject() {
+      try {
+        let latest = await getBasicVideoProject(activeProjectId);
+        const videoTasks = latest.tasks.filter((task) => (
+          task.type === "video_generation"
+          && task.modelTaskId
+          && isActiveWorkbenchTaskStatus(task.status)
+        ));
+        if (videoTasks.length) {
+          await Promise.allSettled(videoTasks.map((task) => refreshBasicVideoGenerationTask(activeProjectId, task.id)));
+          latest = await getBasicVideoProject(activeProjectId);
+        }
+        if (cancelled) return;
+        setDetail(latest);
+        if (!selectedShotId && latest.shots.length) setSelectedShotId(latest.shots[0].id);
+        const failedTask = latest.tasks.find((task) => task.status === "failed");
+        if (failedTask) {
+          setMessage(failedTask.errorMessage || "基础视频任务失败，请调整素材后重试。");
+          return;
+        }
+        if (!latest.tasks.some((task) => isActiveWorkbenchTaskStatus(task.status))) {
+          setMessage(latest.assets.length ? "基础视频任务已完成，状态已自动恢复。" : "基础视频任务已同步，暂未生成输出。");
+        }
+      } catch {
+        if (!cancelled) setMessage("基础视频任务状态同步失败，请稍后重新进入页面查看。");
+      }
+    }
+
+    void syncActiveProject();
+    const timer = window.setInterval(syncActiveProject, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [detail?.project.id, activeTaskSignature, selectedShotId]);
+
+  useEffect(() => {
+    if (!cacheReady) return;
+    if (!detail?.project.id && !sourceFiles.length && !productName.trim()) return;
+    writeModuleState<BasicVideoWorkbenchCache>(BASIC_VIDEO_CACHE_KEY, {
+      projectId: detail?.project.id,
+      productName,
+      sellingText,
+      designRequirement,
+      targetRatio,
+      targetDurationSeconds,
+      videoType,
+      targetPlatform,
+      sourceFiles,
+      selectedShotId,
+      message,
+    });
+  }, [
+    cacheReady,
+    detail?.project.id,
+    productName,
+    sellingText,
+    designRequirement,
+    targetRatio,
+    targetDurationSeconds,
+    videoType,
+    targetPlatform,
+    sourceFiles,
+    selectedShotId,
+    message,
+  ]);
 
   async function refreshProject(projectId = detail?.project.id, attempts = 1, reason: "script" | "storyboard" | "asset" | "output" | "any" = "any") {
     if (!projectId) return null;
@@ -365,6 +506,26 @@ export default function BasicVideoPage() {
     }
   }
 
+  function resetCurrentPage() {
+    const confirmed = window.confirm("确认重置基础短视频当前页面吗？这会清除本页缓存和当前输入，不会删除文件中心或后端历史任务。");
+    if (!confirmed) return;
+    clearModuleState(BASIC_VIDEO_CACHE_KEY);
+    setCacheReady(true);
+    setProductName("手持毛球修剪器");
+    setSellingText("三档调节\n可视电量\n安全保护网");
+    setDesignRequirement("15 秒竖版商品展示，先展示痛点，再展示卖点和真实使用场景。");
+    setTargetRatio("9:16");
+    setTargetDurationSeconds(15);
+    setVideoType("product_showcase");
+    setTargetPlatform("小红书/抖音");
+    setSourceFiles([]);
+    setDetail(null);
+    setSelectedShotId("");
+    setBusyAction("");
+    setMessage("已重置基础短视频页面，可开始处理下一个商品。");
+    setLightbox(null);
+  }
+
   return (
     <div className="bv-page">
       <header className="bv-header">
@@ -376,6 +537,10 @@ export default function BasicVideoPage() {
         <div className="bv-status">
           <strong>{taskText(latestTask?.status)}</strong>
           <span>{message}</span>
+          <button type="button" onClick={resetCurrentPage}>
+            <RefreshCw size={15} />
+            重置本页
+          </button>
         </div>
       </header>
 

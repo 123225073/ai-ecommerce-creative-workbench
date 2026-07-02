@@ -4,8 +4,8 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "build": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json",
-    "health": "node src/main.js --health",
+    "build": "node ../../scripts/clean-dist.cjs && node ../../node_modules/typescript/bin/tsc -p tsconfig.json",
+    "health": "node ../../scripts/api-health-check.cjs",
     "start": "node dist/apps/api/src/main.js"
   },
   "engines": {

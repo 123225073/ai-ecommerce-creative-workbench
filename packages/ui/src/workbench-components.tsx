@@ -220,8 +220,10 @@ export function MetricCard({
   delta?: string;
   tone?: "neutral" | "good" | "warning" | "danger" | "info";
 }) {
+  const longValueClass = value.length > 14 ? " is-long-value" : "";
+
   return (
-    <article className={`metric-card tone-${tone}`}>
+    <article className={`metric-card tone-${tone}${longValueClass}`}>
       <div className="metric-label">{label}</div>
       <div className="metric-value">{value}</div>
       {delta ? <div className="metric-delta">{delta}</div> : null}

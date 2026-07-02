@@ -52,7 +52,7 @@ function registerDetailPageRoutes(app, service) {
 
   app.post("/api/v1/content-factory/detail-pages/projects/:projectId/screens/:screenId/image-tasks", async (req, res) => {
     try {
-      ok(res, await service.createScreenImageTask(req.params.projectId, req.params.screenId, { user: req.user }));
+      ok(res, await service.createScreenImageTask(req.params.projectId, req.params.screenId, { user: req.user }, req.body || {}));
     } catch (error) {
       fail(res, error);
     }

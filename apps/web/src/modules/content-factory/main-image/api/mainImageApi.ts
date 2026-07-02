@@ -1,4 +1,6 @@
 import type {
+  MainImageAgentCampaignInput,
+  MainImageAgentCampaignResponse,
   MainImageFileAsset,
   MainImageGenerateInput,
   MainImageGenerateResponse,
@@ -81,6 +83,35 @@ export function createMainImageGeneration(input: MainImageGenerateInput) {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export function createMainImageAgentCampaign(input: MainImageAgentCampaignInput) {
+  return requestJson<MainImageAgentCampaignResponse>(`${API_PREFIX}/agent-campaigns`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteMainImageGeneratedAsset(recordId: string, assetId: string) {
+  return requestJson<{ record: MainImageRecord | null }>(
+    `${API_PREFIX}/records/${recordId}/assets/${assetId}`,
+    { method: "DELETE" },
+  ).then((data) => ({
+    record: data.record ? normalizeRecord(data.record) : null,
+  }));
+}
+
+export function deleteMainImageGeneratedAssets(assets: Array<{ recordId: string; assetId: string }>) {
+  return requestJson<{ deletedCount: number; records: MainImageRecord[] }>(
+    `${API_PREFIX}/records/assets`,
+    {
+      method: "DELETE",
+      body: JSON.stringify({ assets }),
+    },
+  ).then((data) => ({
+    deletedCount: data.deletedCount,
+    records: data.records.map(normalizeRecord),
+  }));
 }
 
 export function optimizeMainImageRequirements(input: {

@@ -50,6 +50,20 @@
   line-height: 1.5;
 }
 
+.bv-status button {
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: rgba(255, 254, 249, 0.92);
+  color: var(--emerald-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 900;
+}
+
 .bv-workbench {
   display: grid;
   grid-template-columns: minmax(250px, 0.9fr) minmax(420px, 1.55fr) minmax(280px, 0.9fr);

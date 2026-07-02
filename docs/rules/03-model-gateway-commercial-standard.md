@@ -9,7 +9,7 @@
 | 目标 | 要求 |
 |---|---|
 | 可替换 | 同一个功能可以切换不同模型配置 |
-| 可复用 | AI-002、AI-003、视频、翻译、客服等共用同一套模型网关 |
+| 可复用 | AI-002、AI-003、AI-004、AI-005、AI-007 共用同一套模型网关 |
 | 可控成本 | 每次调用记录模块、用途、模型、耗时和结果 |
 | 可审计 | 失败原因、调用摘要、任务 ID 可追踪 |
 | 不泄密 | API Key 不进入业务请求，不返回前端明文，不提交 Git |
@@ -56,14 +56,19 @@
 
 | 模块 | 用途 | 类型 | 默认配置 |
 |---|---|---|---|
+| `content-factory/main-image` | `agent_campaign_planning` | chat | CPA 默认语言模型 |
 | `content-factory/main-image` | `prompt_optimize` | chat | CPA 默认语言模型 |
+| `content-factory/main-image` | `main_image_prompt_generation` | chat | CPA 默认语言模型 |
 | `content-factory/main-image` | `main_image_generation` | image | CPA 默认图片模型 |
 | `content-factory/main-image` | `main_image_multiview_reference` | image | CPA 默认图片模型 |
 | `content-factory/detail-page` | `structure_generation` | chat | CPA 默认语言模型 |
+| `content-factory/detail-page` | `product_input_parse` | chat | CPA 默认语言模型 |
+| `content-factory/detail-page` | `screen_image_prompt_generation` | chat | CPA 默认语言模型 |
 | `content-factory/detail-page` | `screen_image_generation` | image | CPA 默认图片模型 |
-| `content-factory/image-translation` | `ocr_text_extract` | ocr | OCR 模型预留 |
+| `content-factory/image-translation` | `ocr_text_extract` | ocr | 当前本地 `rapidocr-onnxruntime` OCR 已接入，`tesseract.js` 作为兜底，后续可替换为 CPA OCR |
 | `content-factory/image-translation` | `translate_copy` | chat | CPA 默认语言模型 |
-| `content-factory/image-translation` | `text_inpaint` | image | CPA 默认图片模型 |
+| `content-factory/image-translation` | `design_reverse_prompt` | chat | CPA 默认语言模型，需支持图片输入时才能做高质量视觉反推 |
+| `content-factory/image-translation` | `generative_translate_render` | image | CPA 默认图片模型，使用源图参考生成高保真翻译图 |
 | `content-factory/basic-video` | `script_generation` | chat | CPA 默认语言模型 |
 | `content-factory/basic-video` | `storyboard_generation` | chat | CPA 默认语言模型 |
 | `content-factory/basic-video` | `cover_image_generation` | image | CPA 默认图片模型 |
@@ -72,6 +77,16 @@
 | `content-factory/advanced-video` | `hotspot_analysis` | chat | CPA 默认语言模型 |
 | `content-factory/advanced-video` | `series_plan_generation` | chat | CPA 默认语言模型 |
 | `content-factory/advanced-video` | `advanced_video_generation` | video | CPA 视频模型预留 |
+
+AI-002 自动模式即使只上传产品图，也必须继续通过 `agent_campaign_planning` 规划候选，再通过 `main_image_generation` 创建图片任务；不得在前端直连模型或绕过模型网关。
+
+OCR 本地适配补充：
+
+- AI-007 当前仍必须通过 `ModelGatewayModule.ocr()` 进入 OCR 能力，业务模块不能直接调用 OCR 脚本。
+- AI-007 高保真重绘必须拆成 `design_reverse_prompt + chat` 与 `generative_translate_render + image` 两段，前端不得直接把图片发给外部模型。
+- 本地适配优先运行 `scripts/ocr/rapidocr_runner.py`，使用 `rapidocr-onnxruntime` 返回文字、置信度和坐标。
+- RapidOCR 不可用或无结果时，后端回退到 `tesseract.js`。
+- 图片翻译模块可以在模型网关返回后做业务层筛选、合并和版面策略，但不能绕过模型网关读取密钥或直接调用外部模型。
 
 ## 3. API 规范
 
@@ -110,12 +125,28 @@
 
 | 场景 | 后端入口 |
 |---|---|
-| 文案/结构/客服回复 | `ModelGatewayModule.chat()` |
+| 文案、结构、方案规划 | `ModelGatewayModule.chat()` |
 | 图片/主图/详情页分屏图 | `ModelGatewayModule.generateImage()` |
 | 视频 | `ModelGatewayModule.generateVideo()`，未接真实模型前允许返回清楚的未配置错误 |
-| OCR | `ModelGatewayModule.ocr()`，未接真实模型前允许返回清楚的未配置错误 |
+| OCR | `ModelGatewayModule.ocr()`，当前 AI-007 使用后端本地 OCR 适配器；接 CPA OCR 时仍必须走该入口 |
 | Embedding | 后续扩展 `ModelGatewayModule.embed()` |
 | 语音/配音 | `ModelGatewayModule.speech()`，未接真实模型前允许返回清楚的未配置错误 |
+
+图片生成补充：
+
+- `settings.imageMaxConcurrency` 是全局图片模型最高并发数，默认 `3`，设置中心可在 `1~8` 之间调整。
+- AI-002、AI-003、AI-007 和后续所有图片生成能力都必须通过 `ModelGatewayModule.generateImage()` 进入同一个并发闸门。
+- 并发闸门必须支持排队：超过最高并发数的图片任务进入等待队列，不能丢弃任务，不能让用户点击后无反馈。
+- 业务任务必须能接收模型网关的排队/开始运行状态，并把 `pending` 显示为“排队中”，把 `running` 显示为“生成中”。
+- 带参考图、产品图或源图的图片生成必须由模型网关优先调用 CPA 图片编辑接口；接口失败时任务应明确失败并记录原因，不能静默退回无参考图生成，也不能伪造占位图为成功结果。
+
+AI-002/AI-003 提示词补充：
+
+- AI-002 主图生图必须先通过 `main_image_prompt_generation + chat` 路由按设置中心系统提示词生成最终生图提示词，再通过 `main_image_generation + image` 路由生图；提示词模型暂不可用时允许使用内置稳定最终提示词兜底继续排队。
+- AI-003 分屏生图必须先通过 `screen_image_prompt_generation + chat` 路由生成最终生图提示词，再通过 `screen_image_generation + image` 路由生图。
+- AI-003 高阶系统提示词必须在设置中心可配置，默认要求结构化输入、明确主体/场景/构图/光线/比例/禁止项，并只输出最终生图提示词正文。
+- 最终生图提示词必须结合商品名称、类目、卖点、真实参数、产品图、参考图、当前分屏标题/文案/视觉要求和设计要求。
+- 禁止把“生成画面描述”“结构规划”“设计要求优化”的系统提示词直接当最终图片 prompt 提交给图片模型。
 
 ## 5. 安全规则
 

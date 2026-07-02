@@ -2,7 +2,6 @@ export const ROLE_NAMES = [
   "admin",
   "manager",
   "operator",
-  "customer_service",
   "designer",
   "viewer",
 ] as const;
@@ -34,7 +33,7 @@ export type ModelType = (typeof MODEL_TYPES)[number];
 export const AUDIT_LOG_TYPES = [
   "operation",
   "model_call",
-  "automation_execution",
+  "file_export",
 ] as const;
 
 export type AuditLogType = (typeof AUDIT_LOG_TYPES)[number];
@@ -45,4 +44,3 @@ export type TenantScopedRecord = {
   createdAt: string;
   updatedAt: string;
 };
-

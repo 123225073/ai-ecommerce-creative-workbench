@@ -1,6 +1,7 @@
 const {
   DETAIL_PAGE_TASK_TYPES,
   findCopyRiskNotes,
+  normalizeTargetImageRatio,
   validateProjectInput,
   validateScreenCopyInput,
 } = require("../dto/detail-page.dto.js");
@@ -20,11 +21,16 @@ const defaultJobCenter = {
   },
 };
 
+function isActiveTaskStatus(status) {
+  return ["pending", "running", "retrying"].includes(status);
+}
+
 class DetailPageService {
   constructor({ repository, jobCenter = defaultJobCenter, moduleConfig = {} }) {
     this.repository = repository;
     this.jobCenter = jobCenter;
     this.moduleConfig = moduleConfig;
+    this.pendingTaskCreations = new Map();
   }
 
   createProject(rawInput, context = {}) {
@@ -42,29 +48,46 @@ class DetailPageService {
       project,
       screens: this.repository.listScreens(projectId),
       tasks: this.repository.listTasks(projectId),
+      generatedImageHistory: this.repository.listGeneratedImageHistory(projectId),
     };
   }
 
   async createStructureTask(projectId, context = {}) {
     assertCanUseDetailPage(context.user);
     const project = this.repository.requireProject(projectId);
-    const job = await this.jobCenter.createJob({
-      type: DETAIL_PAGE_TASK_TYPES.STRUCTURE,
-      module: "content-factory/detail-page",
-      input: {
-        projectId,
+    const pendingKey = `${projectId}:structure`;
+    if (this.pendingTaskCreations.has(pendingKey)) {
+      return this.pendingTaskCreations.get(pendingKey);
+    }
+    const existingTask = this.repository.listTasks(projectId).find((task) => (
+      task.type === DETAIL_PAGE_TASK_TYPES.STRUCTURE && isActiveTaskStatus(task.status)
+    ));
+    if (existingTask) return existingTask;
+    const creation = (async () => {
+      const job = await this.jobCenter.createJob({
+        type: DETAIL_PAGE_TASK_TYPES.STRUCTURE,
+        module: "content-factory/detail-page",
+        input: {
+          projectId,
+          tenantId: project.tenantId,
+          targetScreenCount: project.targetScreenCount,
+        },
+      });
+      this.repository.updateProject(projectId, { status: "running" });
+      return this.repository.createTask({
         tenantId: project.tenantId,
-        targetScreenCount: project.targetScreenCount,
-      },
-    });
-    this.repository.updateProject(projectId, { status: "running" });
-    return this.repository.createTask({
-      tenantId: project.tenantId,
-      projectId,
-      jobId: job.id,
-      type: DETAIL_PAGE_TASK_TYPES.STRUCTURE,
-      inputSummary: `生成 ${project.targetScreenCount} 个详情页分屏结构和文案`,
-    });
+        projectId,
+        jobId: job.id,
+        type: DETAIL_PAGE_TASK_TYPES.STRUCTURE,
+        inputSummary: `生成 ${project.targetScreenCount} 个详情页分屏结构和文案`,
+      });
+    })();
+    this.pendingTaskCreations.set(pendingKey, creation);
+    try {
+      return await creation;
+    } finally {
+      this.pendingTaskCreations.delete(pendingKey);
+    }
   }
 
   updateScreenCopy(projectId, screenId, rawInput, context = {}) {
@@ -78,28 +101,55 @@ class DetailPageService {
     });
   }
 
-  async createScreenImageTask(projectId, screenId, context = {}) {
+  async createScreenImageTask(projectId, screenId, context = {}, options = {}) {
     assertCanUseDetailPage(context.user);
     const project = this.repository.requireProject(projectId);
     const screen = this.repository.requireScreen(projectId, screenId);
-    const job = await this.jobCenter.createJob({
-      type: DETAIL_PAGE_TASK_TYPES.SCREEN_IMAGE,
-      module: "content-factory/detail-page",
-      input: {
+    const targetImageRatio = normalizeTargetImageRatio(options.targetImageRatio || project.targetImageRatio);
+    const pendingKey = `${projectId}:screen-image:${screenId}`;
+    if (this.pendingTaskCreations.has(pendingKey)) {
+      return this.pendingTaskCreations.get(pendingKey);
+    }
+    const existingTask = this.repository.listTasks(projectId).find((task) => (
+      task.screenId === screenId &&
+      task.type === DETAIL_PAGE_TASK_TYPES.SCREEN_IMAGE &&
+      isActiveTaskStatus(task.status)
+    ));
+    if (existingTask) return existingTask;
+    const creation = (async () => {
+      if (project.targetImageRatio !== targetImageRatio) {
+        this.repository.updateProject(projectId, { targetImageRatio });
+      }
+      this.repository.updateScreen(projectId, screenId, {
+        imageFileId: undefined,
+        reviewStatus: "reviewing",
+      });
+      const job = await this.jobCenter.createJob({
+        type: DETAIL_PAGE_TASK_TYPES.SCREEN_IMAGE,
+        module: "content-factory/detail-page",
+        input: {
+          projectId,
+          screenId,
+          tenantId: project.tenantId,
+          targetImageRatio,
+          sourceFileIds: [...project.productMaterialFileIds, ...screen.sourceFileIds, ...project.referenceFileIds],
+        },
+      });
+      return this.repository.createTask({
+        tenantId: project.tenantId,
         projectId,
         screenId,
-        tenantId: project.tenantId,
-        sourceFileIds: [...project.referenceFileIds, ...project.productMaterialFileIds, ...screen.sourceFileIds],
-      },
-    });
-    return this.repository.createTask({
-      tenantId: project.tenantId,
-      projectId,
-      screenId,
-      jobId: job.id,
-      type: DETAIL_PAGE_TASK_TYPES.SCREEN_IMAGE,
-      inputSummary: `生成第 ${screen.screenNo} 屏图片：${screen.title}`,
-    });
+        jobId: job.id,
+        type: DETAIL_PAGE_TASK_TYPES.SCREEN_IMAGE,
+        inputSummary: `生成第 ${screen.screenNo} 屏图片：${screen.title}（${targetImageRatio}）`,
+      });
+    })();
+    this.pendingTaskCreations.set(pendingKey, creation);
+    try {
+      return await creation;
+    } finally {
+      this.pendingTaskCreations.delete(pendingKey);
+    }
   }
 
   async createExportTask(projectId, context = {}) {

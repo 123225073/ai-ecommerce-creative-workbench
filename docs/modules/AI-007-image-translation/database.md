@@ -38,7 +38,7 @@
 | font_size | 字号 |
 | color | 文字颜色 |
 | align | 对齐方式 |
-| enabled | 是否参与输出 |
+| enabled | 是否作为高保真重绘的文字约束 |
 | review_status | draft/needs_check/checked |
 | risk_notes_json | 风险提示 |
 | created_at | 创建时间 |

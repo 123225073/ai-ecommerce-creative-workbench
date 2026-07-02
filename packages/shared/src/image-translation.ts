@@ -4,6 +4,7 @@ export type ImageTranslationStatus =
   | "draft"
   | "ocr_running"
   | "translation_running"
+  | "designing"
   | "rendering"
   | "succeeded"
   | "failed";
@@ -52,12 +53,13 @@ export type ImageTranslationTask = {
   tenantId: string;
   projectId: string;
   jobId: string;
-  type: "ocr" | "translate" | "render";
+  type: "ocr" | "translate" | "design_analysis" | "ai_redraw";
   status: JobStatus;
   progress: number;
   inputSummary: string;
   outputSummary?: string;
   errorMessage?: string;
+  metadata?: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
 };

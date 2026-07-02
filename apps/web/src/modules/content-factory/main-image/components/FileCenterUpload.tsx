@@ -129,10 +129,10 @@ export function FileCenterUpload({
             const cutout = cutoutFiles.find((item) => isCutoutForProduct(item, file.fileId));
             const isProcessing = cutoutProcessingFileId === file.fileId || cutoutProcessingFileIds.includes(file.fileId);
             const failureMessage = cutoutFailureMessages[file.fileId];
-            const originalPreviewUrl = file.localPreviewUrl || file.previewUrl || file.downloadUrl;
-            const originalFallbackUrl = file.localPreviewUrl && file.previewUrl ? file.previewUrl : file.downloadUrl;
-            const cutoutPreviewUrl = cutout?.localPreviewUrl || cutout?.previewUrl || cutout?.downloadUrl;
-            const cutoutFallbackUrl = cutout?.localPreviewUrl && cutout?.previewUrl ? cutout.previewUrl : cutout?.downloadUrl;
+            const originalPreviewUrl = previewUrlFor(file);
+            const originalFallbackUrl = fallbackUrlFor(file);
+            const cutoutPreviewUrl = previewUrlFor(cutout);
+            const cutoutFallbackUrl = fallbackUrlFor(cutout);
             return (
               <article key={file.fileId} className="mi-product-card">
                 <div className="mi-product-card-head">
@@ -210,11 +210,11 @@ export function FileCenterUpload({
               {(cutoutFiles.length ? cutoutFiles : [null]).map((file, index) => (
                 <button
                   key={file?.fileId || `cutout-empty-${index}`}
-                  className={`mi-reference-thumb checker ${file?.previewUrl || file?.localPreviewUrl || file?.downloadUrl ? "has-image" : ""}`}
+                  className={`mi-reference-thumb checker ${previewUrlFor(file) ? "has-image" : ""}`}
                   type="button"
-                  disabled={!file?.previewUrl && !file?.localPreviewUrl && !file?.downloadUrl}
+                  disabled={!previewUrlFor(file)}
                   onClick={() => {
-                    const src = file?.localPreviewUrl || file?.previewUrl || file?.downloadUrl;
+                    const src = previewUrlFor(file);
                     if (!src || !file) return;
                     onPreviewImage?.({
                       src,
@@ -224,8 +224,8 @@ export function FileCenterUpload({
                     });
                   }}
                 >
-                  {file?.previewUrl || file?.localPreviewUrl || file?.downloadUrl
-                    ? <img src={(file.localPreviewUrl || file.previewUrl || file.downloadUrl) as string} alt={file.originalName} />
+                  {previewUrlFor(file)
+                    ? <img src={previewUrlFor(file) as string} alt={file?.originalName || "抠图参考"} />
                     : multiViewBusy
                       ? <Sparkles size={16} className="mi-spin" />
                       : <ImageIcon size={16} />}
@@ -248,11 +248,11 @@ export function FileCenterUpload({
               {([multiViewFiles[0] || null]).map((file, index) => (
                 <button
                   key={file?.fileId || `fusion-empty-${index}`}
-                  className={`mi-reference-thumb ${file?.previewUrl || file?.localPreviewUrl || file?.downloadUrl ? "has-image" : ""}`}
+                  className={`mi-reference-thumb ${previewUrlFor(file) ? "has-image" : ""}`}
                   type="button"
-                  disabled={!file?.previewUrl && !file?.localPreviewUrl && !file?.downloadUrl}
+                  disabled={!previewUrlFor(file)}
                   onClick={() => {
-                    const src = file?.localPreviewUrl || file?.previewUrl || file?.downloadUrl;
+                    const src = previewUrlFor(file);
                     if (!src || !file) return;
                     onPreviewImage?.({
                       src,
@@ -262,7 +262,7 @@ export function FileCenterUpload({
                     });
                   }}
                 >
-                  {file?.previewUrl || file?.localPreviewUrl || file?.downloadUrl ? <img src={(file.localPreviewUrl || file.previewUrl || file.downloadUrl) as string} alt={file.originalName} /> : <ImageIcon size={16} />}
+                  {previewUrlFor(file) ? <img src={previewUrlFor(file) as string} alt={file?.originalName || "融合参考图"} /> : <ImageIcon size={16} />}
                 </button>
               ))}
             </div>
@@ -278,8 +278,8 @@ export function FileCenterUpload({
           ) : files.map((file) => (
             <article key={file.fileId} className={`mi-asset ${compact ? "is-compact" : "is-visual"}`}>
               {(() => {
-                const src = file.localPreviewUrl || file.previewUrl || file.downloadUrl;
-                const fallbackSrc = file.localPreviewUrl && file.previewUrl ? file.previewUrl : file.downloadUrl;
+                const src = previewUrlFor(file);
+                const fallbackSrc = fallbackUrlFor(file);
                 return (
               <button
                 className={`mi-asset-thumb ${compact ? "" : "is-large"}`}
@@ -323,6 +323,16 @@ export function FileCenterUpload({
 
 function isCutoutForProduct(cutout: MainImageFileAsset, productFileId: string) {
   return cutout.sourceProductFileId === productFileId || cutout.fileId.startsWith(`${productFileId}_cutout_`);
+}
+
+function previewUrlFor(file?: MainImageFileAsset | null) {
+  return file?.localPreviewUrl || file?.cachedPreviewDataUrl || file?.previewUrl || file?.downloadUrl;
+}
+
+function fallbackUrlFor(file?: MainImageFileAsset | null) {
+  if (!file) return undefined;
+  if ((file.localPreviewUrl || file.cachedPreviewDataUrl) && file.previewUrl) return file.previewUrl;
+  return file.downloadUrl;
 }
 
 function PreviewBox({

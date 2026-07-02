@@ -11,6 +11,8 @@ export type DetailPageTaskStatus =
   | "cancelled"
   | "retrying";
 
+export type DetailPageTargetImageRatio = "1:1" | "3:4" | "4:5" | "9:16";
+
 export type DetailPageScreenRole =
   | "hero"
   | "problem"
@@ -39,6 +41,7 @@ export interface DetailPageProjectInput {
   referenceFileIds: string[];
   productMaterialFileIds: string[];
   targetScreenCount: number;
+  targetImageRatio?: DetailPageTargetImageRatio;
 }
 
 export interface DetailPageProject {
@@ -52,6 +55,7 @@ export interface DetailPageProject {
   referenceFileIds: string[];
   productMaterialFileIds: string[];
   targetScreenCount: number;
+  targetImageRatio: DetailPageTargetImageRatio;
   status: "draft" | "running" | "reviewing" | "succeeded" | "failed";
   createdAt: string;
   updatedAt: string;
@@ -87,10 +91,27 @@ export interface DetailPageGenerationTask {
   errorMessage?: string;
 }
 
+export interface DetailPageGeneratedImageHistoryItem {
+  id: string;
+  fileId: string;
+  screenId: string;
+  screenNo: number;
+  title: string;
+  prompt?: string;
+  modelName?: string;
+  modelConfigId?: string;
+  taskId?: string;
+  isCurrent?: boolean;
+  previewUrl?: string;
+  downloadUrl?: string;
+  createdAt?: string;
+}
+
 export interface DetailPageProjectDetail {
   project: DetailPageProject;
   screens: DetailPageScreen[];
   tasks: DetailPageGenerationTask[];
+  generatedImageHistory?: DetailPageGeneratedImageHistoryItem[];
 }
 
 export interface UploadedFileRef {
@@ -100,4 +121,5 @@ export interface UploadedFileRef {
   sizeBytes?: number;
   mimeType?: string;
   previewUrl?: string;
+  downloadUrl?: string;
 }

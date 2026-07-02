@@ -1,12 +1,12 @@
-# AI 电商运营工作台
+# AI 电商内容工厂
 
-本项目当前正式开发与阶段验收以 `apps/` 工程为准：
+本项目当前正式范围是 **AI 电商内容工厂**。代码以 `apps/` 工程为准：
 
 ```text
 apps/web              # 正式前端工作台
 apps/api              # 正式后端 API
 packages/shared       # 共享类型
-packages/ui           # 通用 UI 与工作台壳子
+packages/ui           # 通用 UI 与工作台外壳
 docs                  # 开发规范与模块文档
 infra                 # 本地基础服务配置
 storage               # 本地文件与模型配置存储，禁止提交 Git
@@ -16,26 +16,37 @@ storage               # 本地文件与模型配置存储，禁止提交 Git
 
 ## 当前可验收范围
 
-- 系统设置中心：多个 CPA 模型配置，每个配置可启用/关闭。
-- 功能调用路由：不同模块、不同功能可单独选择模型配置。
-- 默认 CPA 地址：`https://cpa.fengsha.online/v1`。
-- 默认语言模型：`gpt-5.5`；默认图片模型：`gpt-image-2`；默认视频模型为空且关闭。
-- AI-002 主图设计：上传参考图、商品图、已有抠图图，生成 `1:1` 和 `3:4` 主图。
-- AI-007 图片翻译：已有独立页面和最小闭环，支持源图入库、OCR 兜底区域、翻译、人工校对、渲染输出和预览下载。
-- AI-004 短视频基础：已有脚本 + 分镜 MVP，支持项目、脚本、分镜、镜头编辑、封面草稿、真实素材入库和基础合成生产包；视频模型接入前不伪造成片。
-- AI-005 短视频进阶：已有策划 MVP，支持参考分析、热点匹配、系列计划、单条脚本和 AI-004 脚本/分镜导入。
-- AI-001 智能客服：已有客服知识前端演示页和模块文档；当前不自动回复真实用户。
-- 商品图一键抠图：后台线程处理，批量时逐张回填。
-- 多视角融合参考图：抠图完成后可继续生成融合参考图。
-- 所有上传图、抠图图、多视角图、生成图、历史图都支持点击放大查看。
-- 后端模型调用统一经过 `ModelGatewayModule`，业务模块只传 `modelConfigId`。
+只保留五个核心内容生产模块：
 
-## 需求与开发规划
+- **AI-002 主图设计**：人工稳定模式、AI 自动方案、参考图、商品图、抠图、多视角融合参考、1:1 / 3:4 主图生成、历史图查看和删除。
+- **AI-003 详情页**：结构、文案、分屏图和导出。
+- **AI-004 短视频基础**：脚本、分镜、封面、配音文案、真实素材入库和基础合成生产包；视频模型接入前不伪造成片。
+- **AI-005 短视频进阶**：参考分析、热点匹配、系列计划、单条脚本和导入 AI-004。
+- **AI-007 图片翻译**：源图入库、OCR、翻译、人工校对、重绘输出和预览下载。
 
-- 总入口：`docs/INDEX.md`
-- 10 条需求总规划：`docs/requirements/00-requirements-master-plan.md`
-- 创作类功能点总控清单：`docs/requirements/01-creative-feature-requirements.md`
-- 创作类模块文档：`docs/modules/AI-002-main-image/`、`docs/modules/AI-003-detail-page/`、`docs/modules/AI-004-basic-video/`、`docs/modules/AI-005-advanced-video/`、`docs/modules/AI-007-image-translation/`
+以下能力已下线，不再保留独立入口或代码：
+
+- AI-001 智能客服/知识库。
+- 数据增长、Excel 报表、自动化报表。
+- 自动种草、自动发布、自动执行中心。
+- 关键词优化、投放词建议。
+- 独立风险预警中心。
+- 独立素材中心页面。文件中心只作为核心模块的底层能力保留。
+
+## 模型网关
+
+- 所有模型调用统一经过后端 `ModelGatewayModule`。
+- 前端不直接调用模型 API，不保存 API Key。
+- 业务模块只传 `modelConfigId`，不要把模型名当配置 ID。
+- 设置中心可管理多个 CPA 模型配置，并按功能路由选择配置。
+
+默认配置：
+
+| 类型 | 默认模型 | 默认配置 ID |
+|---|---|---|
+| 语言 | `gpt-5.5` | `model_cpa_chat_default` |
+| 图片 | `gpt-image-2` | `model_cpa_image_default` |
+| 视频 | 空 | `model_cpa_video_default` |
 
 ## 本地启动
 
@@ -57,22 +68,11 @@ npm run build
 npm run dev
 ```
 
-也可以分别启动。启动 API：
+也可以分开启动。
 
 ```powershell
 npm --prefix apps/api start
-```
-
-启动 Web 工作台，默认端口 `5173`：
-
-```powershell
 npm run web
-```
-
-仅查看构建后的 Web 预览，默认端口 `4173`：
-
-```powershell
-npm run preview
 ```
 
 验收地址：
@@ -89,7 +89,7 @@ Web 工作台：http://127.0.0.1:5173/
 
 ## 本地自动验收
 
-启动 API 和 Web 后，可以运行：
+启动 API 和 Web 后运行：
 
 ```powershell
 npm run qa:api
@@ -103,32 +103,12 @@ npm run qa:all
 ```
 
 - `qa:api` 使用本机模拟 CPA 服务，不调用真实付费模型。
-- `qa:ui` 自动检查 13 个页面的桌面端和手机端，并把截图保存到 `.codex/qa-screenshots/`。
-
-## 本地基础服务
-
-如需启动 MySQL、Redis、Qdrant、MinIO 等本地服务：
-
-```powershell
-Copy-Item .env.example .env.local
-npm run infra:config
-npm run infra:up
-```
-
-停止：
-
-```powershell
-npm run infra:down
-```
-
-不要把真实 API Key、平台账号、生产密码、生成素材或大文件提交到 Git。
+- `qa:ui` 自动检查桌面端和手机端页面，并把截图保存到 `.codex/qa-screenshots/`。
 
 ## 长期硬规则
 
-- 前端不能直接调用模型 API。
-- API Key 不进入业务请求，不返回前端明文，不提交 Git。
-- 图片、Excel、文档、视频必须进入文件中心。
-- 图片生成、视频生成、批量抠图、知识库入库等耗时动作必须可追踪，不阻塞页面。
+- 不要把真实 API Key、平台账号、生产密码、生成素材或大文件提交到 Git。
+- 图片、文档、视频等素材必须进入文件中心。
+- 图片生成、视频生成、批量抠图、OCR 等耗时动作必须可追踪，不能阻塞页面。
 - 普通素材生成不需要审核；发布、投放、自动回复、外部平台自动填写才需要人工确认。
 - 所有图片类 UI 必须支持点击放大查看。
-- 正式工作台必须继承 GitHub 版 AI-002 的浅色工作台气质，但代码落点必须是 `apps/`。
